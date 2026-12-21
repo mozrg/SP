@@ -18,7 +18,7 @@ import '@fontsource/ibm-plex-mono/cyrillic-500.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 
 import 'leaflet/dist/leaflet.css';
-import 'leaflet.markercluster/dist/MarkerCluster.css';
+
 
 import './styles/tokens.css';
 import './styles/base.css';
@@ -30,8 +30,11 @@ import './styles/overlays.css';
 
 import App from './App';
 
+if (location.hostname === 'silvernia.invalid') document.documentElement.classList.add('overlay-mode');
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 );
+import './styles/desktop.css';

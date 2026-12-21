@@ -1,0 +1,16 @@
+.download-atlas {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:40px; padding:0 15px; border:1px solid #ffe6aa; border-radius:9px;
+  background:linear-gradient(#ffebbc,#d8ab6d); color:#19152a;
+  font:600 13px var(--font-ui); white-space:nowrap; text-decoration:none;
+}
+.download-atlas:hover { filter:brightness(1.09); }
+@media(max-width:1100px){
+  .download-atlas { width:38px; min-height:36px; padding:0; }
+  .download-atlas span { display:none; }
+}
+@media(max-width:420px){
+  .topbar:has(.download-atlas) .brand__crest { display:none; }
+  .topbar:has(.download-atlas) .brand__title { font-size:16px; }
+  .topbar:has(.download-atlas) .progress-ring { display:none; }
+}

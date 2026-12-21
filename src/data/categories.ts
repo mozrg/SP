@@ -13,9 +13,8 @@ export type CategoryKey =
   | 'document'
   | 'ounce'
   | 'mailbox'
-  | 'silver'
-  | 'crate'
-  | 'food-drink'
+  | 'record'
+  | 'story'
   | 'teleporter'
   | 'landmark'
   | 'dungeon'
@@ -241,41 +240,26 @@ export const CATEGORIES: Category[] = [
     markerSize: 30,
   },
   {
-    key: 'crate',
-    sourceIndex: 19,
-    group: 'collectibles',
-    name: 'Ящики',
-    singular: 'Ящик',
-    description:
-      'Деревянные ящики и ящики с припасами. Разбиваются ради добычи и ресурсов.',
-    color: '#c79564',
-    aliases: ['ящик', 'ящики', 'коробка', 'деревянный ящик', 'ящик с припасами', 'crate', 'crates', 'wooden crate', 'supply box'],
-    defaultOn: false,
-    markerSize: 28,
-  },
-  {
-    key: 'food-drink',
+    key: 'record',
     sourceIndex: 18,
     group: 'collectibles',
-    name: 'Еда, напитки и цветы',
-    singular: 'Находка',
-    description:
-      'Готовая еда, напитки и цветы, которые можно найти и подобрать прямо на улицах города.',
-    color: '#ec98a8',
-    aliases: ['еда', 'напитки', 'цветы', 'еда напитки и цветы', 'food', 'drink', 'drinks', 'flowers', 'food-drink'],
-    defaultOn: false,
-    markerSize: 28,
+    name: 'Аудиозаписи',
+    singular: 'Аудиозапись',
+    description: 'Коллекционная запись в Сильвернии.',
+    color: '#c79564',
+    aliases: ['пластинка', 'records', 'аудио'],
+    defaultOn: true,
+    markerSize: 30,
   },
   {
-    key: 'silver',
-    sourceIndex: 20,
-    group: 'collectibles',
-    name: 'Серебро',
-    singular: 'Серебро',
-    description:
-      'Серебряные кристаллы, которые можно добыть в городе. Ресурс для крафта и улучшений.',
-    color: '#c7dbe4',
-    aliases: ['серебро', 'кристалл', 'silver'],
+    key: 'story',
+    sourceIndex: 19,
+    group: 'city',
+    name: 'Сюжетные места',
+    singular: 'Сюжетное место',
+    description: 'Место, связанное с историей города.',
+    color: '#ec98a8',
+    aliases: ['сюжет', 'история', 'story'],
     defaultOn: false,
     markerSize: 30,
   },

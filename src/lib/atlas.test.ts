@@ -27,39 +27,38 @@ const catalog = buildCatalog(rows);
 const counts = countByCategory(catalog);
 
 const EXPECTED_COUNTS = {
-  chest: 600,
-  'gold-mistletoe': 305,
-  'can-conch': 241,
-  'electrified-core': 294,
-  whitesand: 233,
+  chest: 394,
+  'gold-mistletoe': 89,
+  'can-conch': 77,
+  'electrified-core': 74,
+  whitesand: 81,
   'cognito-sand': 82,
-  'lost-package': 153,
-  ounce: 45,
-  document: 60,
-  teleporter: 12,
-  dungeon: 13,
+  'lost-package': 148,
+  ounce: 1,
+  document: 54,
+  teleporter: 20,
+  dungeon: 12,
   boss: 4,
-  shop: 2,
-  landmark: 18,
-  observation: 248,
-  balloon: 61,
-  mailbox: 128,
-  puzzle: 51,
-  'food-drink': 1175,
-  crate: 1036,
-  silver: 96,
+  shop: 1,
+  landmark: 19,
+  observation: 83,
+  balloon: 27,
+  mailbox: 64,
+  puzzle: 179,
+  record: 37,
+  story: 14,
 } as const;
 
 describe('каталог меток', () => {
-  it('содержит 4857 меток в городе и 21 категорию', () => {
-    expect(catalog).toHaveLength(4857);
-    expect(CATEGORIES).toHaveLength(21);
-    expect(Object.keys(counts)).toHaveLength(21);
+  it('содержит 1460 меток в городе и 20 категорий', () => {
+    expect(catalog).toHaveLength(1460);
+    expect(CATEGORIES).toHaveLength(20);
+    expect(Object.keys(counts)).toHaveLength(20);
   });
 
   it('количество меток в каждой категории совпадает с очищенным набором', () => {
     expect(counts).toEqual(EXPECTED_COUNTS);
-    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(4857);
+    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(1460);
   });
 
   it('не содержит меток за пределами города (в воде)', () => {
@@ -67,12 +66,12 @@ describe('каталог меток', () => {
     expect(outside).toEqual([]);
   });
 
-  it('категории покрывают индексы 0–20 без пропусков и дублей', () => {
+  it('категории покрывают индексы 0–19 без пропусков и дублей', () => {
     const indices = CATEGORIES.map((category) => category.sourceIndex).sort((a, b) => a - b);
-    expect(indices).toEqual(Array.from({ length: 21 }, (_, index) => index));
-    expect(new Set(CATEGORIES.map((category) => category.key)).size).toBe(21);
-    expect(ALL_CATEGORY_KEYS).toHaveLength(21);
-    expect(DEFAULT_ACTIVE_KEYS).toHaveLength(16);
+    expect(indices).toEqual(Array.from({ length: 20 }, (_, index) => index));
+    expect(new Set(CATEGORIES.map((category) => category.key)).size).toBe(20);
+    expect(ALL_CATEGORY_KEYS).toHaveLength(20);
+    expect(DEFAULT_ACTIVE_KEYS).toHaveLength(17);
   });
 
   it('группы ссылаются только на существующие категории', () => {
@@ -98,7 +97,7 @@ describe('каталог меток', () => {
       expect(seenIds.has(place.id)).toBe(false);
       seenIds.add(place.id);
     }
-    expect(seenIds.size).toBe(4857);
+    expect(seenIds.size).toBe(1460);
   });
 
   it('локализует именованные места и нумерует остальные метки', () => {
@@ -108,15 +107,12 @@ describe('каталог меток', () => {
     expect(bank?.description).toContain('Главный банк города');
     expect(bank?.cat).toBe('landmark');
 
-    const pizza = catalog.find((place) => place.rawName === "Jon's Pizza");
-    expect(pizza?.title).toBe("Jon's Pizza");
-    expect(pizza?.subtitle).toBeUndefined();
-    expect(pizza?.description).toBe('Пиццерия на улицах Сильвернии.');
+    expect(catalog.find(p => p.rawName === 'Gelato & Chill')?.cat).toBe('shop');
 
     const chests = catalog.filter((place) => place.cat === 'chest');
     expect(chests[0].ordinal).toBe(1);
     expect(chests[0].title).toBe('Сундук № 1');
-    expect(chests.at(-1)?.ordinal).toBe(600);
+    expect(chests.at(-1)?.ordinal).toBe(394);
 
     const pin = catalog.find((place) => place.cat === 'teleporter');
     expect(pin?.title).toMatch(/^Когнито-пин № \d+$/);
@@ -142,18 +138,18 @@ describe('поиск', () => {
   });
 
   it('ищет по русским и английским названиям, алиасам и подсказкам', () => {
-    expect(searchPlaces(catalog, 'омела')).toHaveLength(305);
+    expect(searchPlaces(catalog, 'омела')).toHaveLength(89);
     expect(searchPlaces(catalog, 'омела').every((place) => place.cat === 'gold-mistletoe')).toBe(true);
 
     const pins = searchPlaces(catalog, 'cognito pin');
-    expect(pins).toHaveLength(12);
+    expect(pins).toHaveLength(20);
     expect(pins.every((place) => place.cat === 'teleporter')).toBe(true);
 
     expect(searchPlaces(catalog, 'river constabulary')[0].title).toBe('Констебулярия Ривер');
     expect(searchPlaces(catalog, 'river')[0].title).toBe('Констебулярия Ривер');
-    expect(searchPlaces(catalog, 'пиццерия')[0].title).toBe("Jon's Pizza");
+    expect(searchPlaces(catalog, 'джелато')[0].title).toBe("Gelato & Chill");
     expect(searchPlaces(catalog, 'телепорт').every((place) => place.cat === 'teleporter')).toBe(true);
-    expect(searchPlaces(catalog, 'точка обзора')).toHaveLength(248);
+    expect(searchPlaces(catalog, 'точка обзора')).toHaveLength(83);
   });
 
   it('возвращает пустой список для пустого или несуществующего запроса', () => {

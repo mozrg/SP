@@ -1,49 +1,68 @@
-// Собирает компактный каталог меток из исходного снимка карты сообщества.
-// Источник: Hideout Guides, интерактивная карта Silver Palace (city.json, декабрь 2026).
-// Запуск: npm run data
+// Coordinates from https://www.prydwen.gg/silver-palace/map, projected onto
+// the local 6144 × 4096 city crop. Preserve old IDs only for close matches.
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, '..');
-const sourcePath = path.join(here, 'source', 'hideout-city.json');
-const outputPath = path.join(root, 'src', 'data', 'places.json');
-
-const source = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
-const rows = source.floors?.[0];
-
-if (!Array.isArray(rows)) {
-  throw new Error('В исходном файле нет floors[0]');
-}
-
-// 23 сундука из исходного набора имеют координаты другого уровня (локальные
-// координаты подземелий) и попадают в воду северо-западнее города. В городе
-// таких точек нет — отбрасываем их, чтобы метки стояли точно по местам.
-const isOutOfCity = ([, category, x, y]) => category === 0 && x < 0.2 && y < 0.085;
-
-let skipped = 0;
-const places = [];
-for (const [id, category, x, y, name] of rows) {
-  if (!Number.isFinite(id) || !Number.isInteger(category) || !Number.isFinite(x) || !Number.isFinite(y)) {
-    throw new Error(`Некорректная строка: ${JSON.stringify([id, category, x, y, name])}`);
+const read = name => JSON.parse(fs.readFileSync(new URL('./source/' + name, import.meta.url), 'utf8'));
+const legacy = read('hideout-city.json').floors[0];
+const categories = [
+  'chest', 'goldMistletoe', 'canConch', 'quickElectrifiedCore', 'recyclableWhitesand',
+  'cognitoSand', 'lostPackage', 'ounce', 'documents', 'cognitoPin', 'dungeon',
+  'corruptingTide', 'shop', 'landmark', 'observation', 'balloon', 'mailbox', 'puzzle',
+  'records', 'story',
+];
+const used = new Set();
+const places = read('prydwen-points.json').map(([key, worldX, worldY, name]) => {
+  const [type, number] = key.split('-');
+  const category = categories.indexOf(type);
+  // One map pixel per 39.0625 world units. Translation fitted to shared landmarks.
+  const x = worldX / 39.0625 + 618;
+  const y = worldY / 39.0625 + 117;
+  if (category < 0 || !(x > 0 && x < 6144 && y > 0 && y < 4096)) throw new Error(key);
+  let nearest = 2;
+  let id = (category + 1) * 1e12 + Number(number);
+  for (const [old, group, fx, fy] of legacy) {
+    if (group !== (category === 18 ? 7 : category) || used.has(old)) continue;
+    const distance = Math.hypot(fx * 6144 - x, fy * 4096 - y);
+    if (distance < nearest) {
+      nearest = distance;
+      id = old;
+    }
   }
-  if (isOutOfCity([id, category, x, y])) {
-    skipped += 1;
+  if (!Number.isSafeInteger(id) || used.has(id)) throw new Error(key);
+  used.add(id);
+  const row = [id, category, +((x / 6144).toFixed(7)), +((y / 4096).toFixed(7))];
+  if (name) row.push(name);
+  return row;
+});
+// SilverPalace.gg uses the same base image with 2048px padding on both axes.
+// Keep a single marker where a chest is the reward of an existing puzzle.
+const types = {
+  'lighting-recalibration': 'Лампы',
+  'wallborne-maze': 'Настенный лабиринт',
+  'streetscape-recreation': 'Уличная сцена',
+  'grid-shutdown': 'Отключение сети',
+  'challenger-s-lockbox': 'Испытание с замком',
+  'spinotrode-reactivation': 'Запуск спинотрода',
+  'ruins-restoration': 'Восстановление руин',
+};
+const supplemental = read('gg-rewards.json').sort(([a],[b]) => Number(b in types)-Number(a in types));
+for (const [kind, x, y, code] of supplemental) {
+  const puzzle = kind in types;
+  const near = places.find(([, cat, fx, fy]) => (cat === 0 || cat === 17)
+    && Math.hypot(fx*6144-x, fy*4096-y) < 2);
+  if (near) {
+    if (puzzle) {
+      near[1] = 17;
+      near[4] = types[kind];
+    }
     continue;
   }
-  const place = [id, category, Number(x.toFixed(4)), Number(y.toFixed(4))];
-  if (name) place.push(String(name));
-  places.push(place);
+  const id = (puzzle ? 51 : 50)*1e12 + Number(code.replace(/^t/, ''));
+  if (!Number.isSafeInteger(id) || used.has(id)) throw new Error(code);
+  used.add(id);
+  const row = [id, puzzle ? 17 : 0, x/6144, y/4096];
+  if (puzzle) row.push(types[kind]);
+  places.push(row);
 }
-
-const unique = new Set(places.map((place) => place[0]));
-if (unique.size !== places.length) {
-  throw new Error('В каталоге есть повторяющиеся ID');
-}
-
-fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-fs.writeFileSync(outputPath, JSON.stringify(places));
-console.log(
-  `Готово: ${places.length} меток → ${path.relative(root, outputPath)} (отброшено вне города: ${skipped})`,
-);
+fs.writeFileSync(new URL('../src/data/places.json', import.meta.url), JSON.stringify(places));
+console.log(places.length, 'меток, сохранено ID', places.filter(([id]) => id < 1e12).length);

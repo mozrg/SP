@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, CircleHelp, RotateCcw } from 'lucide-react';
+import { ChevronDown, CircleHelp, Download, RotateCcw } from 'lucide-react';
 import { formatCount, formatPercent, pluralRu } from '../lib/atlas';
+import '../styles/download.css';
 import { SilverPalaceCrest } from './SilverPalaceCrest';
 
 export interface GroupStat {
@@ -79,6 +80,13 @@ export function TopBar({
       <div className="topbar__spacer" />
 
       <div className="topbar__actions">
+        {location.hostname !== 'silvernia.invalid' && (
+          <a className="download-atlas" href="/downloads/Silvernia-Windows-x64.zip"
+            download="Silvernia-Windows-x64.zip" title="Скачать для Windows x64 · ZIP, 39 МБ"
+            aria-label="Скачать приложение для Windows x64">
+            <Download size={17} aria-hidden="true"/><span>Скачать для Windows</span>
+          </a>
+        )}
         <button
           type="button"
           className="topbar-action"

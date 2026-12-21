@@ -1,0 +1,65 @@
+.overlay-mode {
+  --ink:#101722;
+  --brass:#cea66a;
+  --ivory:#ffeac1;
+  --ether:#89e1d8;
+  --header-h:46px;
+}
+.overlay-mode .app { border:1px solid var(--brass); background:var(--ink); }
+.overlay-mode .app .topbar {
+  height:46px; padding:0 143px 0 10px; gap:4px;
+  background:radial-gradient(ellipse at 17% 0%,#38465c,transparent 58%),linear-gradient(#1a2536,#101722);
+  border-bottom:1px solid #aa8b5675;
+  box-shadow:inset 0 2px #121822,inset 0 3px #d5b37455;
+  -webkit-app-region:drag; app-region:drag;
+}
+.overlay-mode .topbar .brand { height:40px; padding:0; gap:8px; pointer-events:none; }
+.overlay-mode .topbar .brand__crest { display:grid; place-items:center; width:34px; height:34px; }
+.overlay-mode .brand__emblem { width:34px; height:34px; }
+.overlay-mode .brand .brand__title { font:24px var(--font-display); color:var(--ivory); -webkit-text-fill-color:currentColor; }
+.overlay-mode .brand__sub, .overlay-mode .topbar-action { display:none; }
+.overlay-mode .topbar__actions { -webkit-app-region:no-drag; app-region:no-drag; }
+.overlay-mode .topbar .progress-button {
+  background:none; border:none; box-shadow:none; padding:1px 5px;
+  min-height:32px; color:var(--ivory); gap:6px;
+}
+.overlay-mode .progress-ring svg { width:22px; height:22px; }
+.window-tools { display:flex; position:absolute; top:7px; right:6px; z-index:41; border-left:1px solid #cca97855; }
+.window-tools button, .watch button, .game-dialog button {
+  display:flex; align-items:center; justify-content:center; gap:7px;
+  height:32px; min-width:33px; color:var(--ivory); cursor:pointer;
+  background:none; border:none; padding:0 6px;
+}
+.window-tools button:hover, .watch button:hover, .game-dialog button:hover { background:#ead19823; }
+.window-tools button:last-child:hover { background:#883d3a; }
+.watch {
+  display:flex; align-items:center; gap:10px; height:32px; flex:none; padding:0 6px;
+  background:linear-gradient(90deg,#1b2633,#101722); color:#d5d9de; font-size:11px;
+  border-bottom:1px solid var(--brass);
+}
+.watch button { font:inherit; flex:none; }
+.watch button[aria-pressed=true] { color:var(--ether); }
+.watch button[aria-pressed=false] { color:#b9afb0; }
+.watch>span { flex:none; max-width:43%; }
+.watch span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.watch .ledger { margin-left:auto; min-width:0; flex:0 1 auto; }
+.watch .ledger svg { flex:none; }
+.game-dialog {
+  margin:auto; width:min(420px,90vw); max-height:84vh; padding:0 19px 14px;
+  border:1px solid var(--brass); color:#ece1cc; background:#141e2c;
+  box-shadow:inset 0 0 0 4px #141e2c,inset 0 0 0 5px #cea66a44;
+  font:13px/1.5 var(--font-ui); overflow:auto;
+}
+.game-dialog::backdrop { background:#060b14bd; }
+.game-dialog header { display:flex; align-items:center; justify-content:space-between; font:23px var(--font-display); padding:12px 0 7px; color:var(--ivory); }
+.game-dialog p { padding:8px 0; border-top:1px solid #cea66a33; }
+.game-dialog time, .game-dialog b { color:var(--ether); margin-right:12px; }
+.overlay-mode .app .mobile-dock {
+  background:linear-gradient(#202b3b,#101722); border-top:1px solid #c5a065;
+}
+.overlay-mode .app .mobile-dock__button { color:var(--ivory); font-weight:500; }
+.overlay-mode .mobile-dock__button svg { color:var(--brass); }
+.overlay-mode .app .map-controls { background:#101722ed; border:1px solid #cca978; border-radius:3px; }
+.overlay-mode .app .map-control { color:var(--ivory); border-radius:2px; }
+.overlay-mode .app .follow-player[aria-pressed=true] { background:linear-gradient(#ffe8b1,#c49b62); color:var(--ink); }
+.overlay-mode .map-nearby { border-radius:2px; background:#101722ee; }

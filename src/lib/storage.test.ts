@@ -41,12 +41,12 @@ class MemoryStorage implements Storage {
 const VALID_IDS = new Set([101, 102, 103]);
 
 describe('localStorage: прогресс исследования', () => {
-  it('по умолчанию включает 16 стартовых категорий и пустые отметки', () => {
+  it('по умолчанию включает 17 стартовых категорий и пустые отметки', () => {
     const snapshot = loadSnapshot(VALID_IDS, new MemoryStorage());
     expect(snapshot.found.size).toBe(0);
     expect(snapshot.favorites.size).toBe(0);
     expect([...snapshot.active]).toEqual(DEFAULT_ACTIVE_KEYS);
-    expect(snapshot.active.size).toBe(16);
+    expect(snapshot.active.size).toBe(17);
     expect(snapshot.hideFound).toBe(false);
   });
 

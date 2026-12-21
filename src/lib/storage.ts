@@ -1,7 +1,7 @@
 import { DEFAULT_ACTIVE_KEYS, type CategoryKey } from '../data/categories';
 import { sanitizeCategories, sanitizeIds } from './atlas';
 
-export const STORAGE_KEY = 'silvernia-atlas:v1';
+export const STORAGE_KEY = 'silvernia-atlas:v2';
 
 export interface PersistedState {
   version: 1;
@@ -45,7 +45,7 @@ export function loadSnapshot(validIds: ReadonlySet<number>, storage?: Storage): 
 
   let parsed: unknown;
   try {
-    const raw = store.getItem(STORAGE_KEY);
+    const raw = store.getItem(STORAGE_KEY) ?? store.getItem('silvernia-atlas:v1');
     if (!raw) return fallback;
     parsed = JSON.parse(raw);
   } catch {

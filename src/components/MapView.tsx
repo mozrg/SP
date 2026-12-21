@@ -7,8 +7,8 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import L, { markerClusterReady } from '../lib/leaflet';
-import { Maximize2, Shuffle, ZoomIn, ZoomOut } from 'lucide-react';
+import L from 'leaflet';
+import { LocateFixed, Maximize2, Shuffle, ZoomIn, ZoomOut } from 'lucide-react';
 import { CATEGORIES, type CategoryKey } from '../data/categories';
 import { SilverBackdrop } from './SilverBackdrop';
 import {
@@ -18,11 +18,6 @@ import {
   type DistrictId,
 } from '../data/districts';
 import { formatCount, pluralRu, type Place } from '../lib/atlas';
-import {
-  cleanupSpiderOrigins,
-  installTrueSpiderfy,
-  SPIDER_ORIGIN_PANE,
-} from '../lib/spider';
 import {
   assetUrl,
   getCardWidth,
@@ -124,27 +119,6 @@ function escapeHtml(value: string): string {
   });
 }
 
-/**
- * Категория кластера — у первого попавшегося потомка. Это O(1) вместо обхода
- * всех меток кластера при каждом зуме (обход тысяч детей был узким местом).
- */
-function pickClusterCategory(cluster: L.MarkerCluster): CategoryKey {
-  let node: unknown = cluster;
-  for (let depth = 0; depth < 8 && node; depth += 1) {
-    const current = node as {
-      _markers?: AtlasMarker[];
-      _childClusters?: unknown[];
-      place?: Place;
-    };
-    if (current.place) return current.place.cat;
-    if (current._markers && current._markers.length > 0) {
-      return current._markers[0].place?.cat ?? 'chest';
-    }
-    node = current._childClusters?.[0];
-  }
-  return 'chest';
-}
-
 let markerPaletteInjected = false;
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -179,7 +153,7 @@ function ensureMarkerPalette(): void {
     rules.push(
       `.sp-marker--${key}.is-selected{box-shadow:0 0 0 2.5px #fff4da,0 0 0 5.5px rgba(${r},${g},${b},.4),0 0 20px rgba(${r},${g},${b},.58),0 6px 14px rgba(2,4,22,.62)}`,
     );
-    rules.push(`.sp-cluster--cat-${key}{border-color:${category.color}}`);
+
   }
   const style = document.createElement('style');
   style.dataset.atlasPalette = 'true';
@@ -187,45 +161,7 @@ function ensureMarkerPalette(): void {
   document.head.appendChild(style);
 }
 
-function createClusterIcon(cluster: L.MarkerCluster): L.DivIcon {
-  const total = cluster.getChildCount();
-  const categoryKey = pickClusterCategory(cluster);
-
-  const mobile = typeof window !== 'undefined' && window.innerWidth < MOBILE_BREAKPOINT;
-  const size = mobile
-    ? total >= 1000
-      ? 48
-      : total >= 100
-        ? 42
-        : total >= 10
-          ? 36
-          : 30
-    : total >= 1000
-      ? 60
-      : total >= 100
-        ? 54
-        : total >= 10
-          ? 46
-          : 40;
-  const sizeClass = total >= 1000 ? ' sp-cluster--xl' : total >= 100 ? ' sp-cluster--lg' : '';
-  const countLabel = formatCount(total);
-  const label = `Скопление из ${countLabel} меток. Нажмите, чтобы приблизить.`;
-
-  // Кластер — один DOM-узел: обёртка Leaflet одновременно является медальоном.
-  const icon = L.divIcon({
-    className: `sp-cluster-icon sp-cluster sp-cluster--cat-${categoryKey}${sizeClass}`,
-    iconSize: L.point(size, size),
-    iconAnchor: L.point(size / 2, size / 2),
-    html: countLabel,
-  });
-  const baseCreate = icon.createIcon;
-  icon.createIcon = (oldIcon?: HTMLElement) => {
-    const element = baseCreate.call(icon, oldIcon) as HTMLElement;
-    element.setAttribute('aria-label', label);
-    return element;
-  };
-  return icon;
-}
+const overlay = location.hostname === 'silvernia.invalid';
 
 export function MapView({
   places,
@@ -252,7 +188,7 @@ export function MapView({
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const clusterRef = useRef<L.MarkerClusterGroup | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
   const markersRef = useRef<Map<number, AtlasMarker>>(new Map());
   const shownRef = useRef<Set<number>>(new Set());
   const initializedRef = useRef(false);
@@ -264,8 +200,18 @@ export function MapView({
   const prevSelectedRef = useRef<number | null>(null);
   const fitZoomRef = useRef(MIN_ZOOM);
   const pendingFitRef = useRef(false);
-  /** Отмена отложенного «раскрытия» выбранной метки, если пользователь сам сдвинул карту. */
-  const pendingRevealRef = useRef<(() => void) | null>(null);
+  const [following, setFollowing] = useState(overlay);
+  const [nearId, setNearId] = useState<number | null>(null);
+  const nearby = nearId != null && !found.has(nearId) ? placeById.get(nearId) : null;
+  const followRef = useRef(overlay);
+  const playerRef = useRef<L.LatLng | null>(null);
+  const follow = useCallback((enabled: boolean) => {
+    followRef.current = enabled;
+    setFollowing(enabled);
+    const map = mapRef.current;
+    if (enabled && map && playerRef.current)
+      map.setView(playerRef.current, Math.max(2, map.getZoom()), { animate: false });
+  }, []);
   const showDistrictsRef = useRef(showDistricts);
   const selectedDistrictRef = useRef<DistrictId | null>(selectedDistrictId);
   const districtLayersRef = useRef<Map<DistrictId, L.Polygon>>(new Map());
@@ -285,23 +231,7 @@ export function MapView({
   });
 
   const [view, setView] = useState({ zoom: MIN_ZOOM, fitZoom: MIN_ZOOM });
-  const [libReady, setLibReady] = useState(false);
-
-  // Ждём загрузки UMD-плагина кластеризации (см. src/lib/leaflet.ts).
-  useEffect(() => {
-    ensureMarkerPalette();
-    let cancelled = false;
-    markerClusterReady
-      .then(() => {
-        if (!cancelled) setLibReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setLibReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  useEffect(ensureMarkerPalette, []);
 
   // Актуальные колбэки и «зеркала» состояния для императивного Leaflet-слоя.
   useLayoutEffect(() => {
@@ -487,14 +417,10 @@ export function MapView({
     }
   }, []);
 
-  const cancelPendingReveal = useCallback(() => {
-    pendingRevealRef.current?.();
-  }, []);
-
   const fitView = useCallback((animate: boolean) => {
     const map = mapRef.current;
     if (!map) return;
-    cancelPendingReveal();
+
 
     const mobile = window.innerWidth < MOBILE_BREAKPOINT;
     const reduced = prefersReducedMotion();
@@ -502,9 +428,9 @@ export function MapView({
 
     if (mobile) {
       // На телефоне центрируемся по самому городу и оставляем место под нижнюю
-      // панель инструментов: так весь город и его кластеры помещаются в кадр.
+      // панель инструментов. В оверлее панель уже вынесена за пределы карты.
       const size = map.getSize();
-      const dockReserve = 84;
+      const dockReserve = overlay ? 0 : 84;
       const usableHeight = Math.max(140, size.y - dockReserve);
       const fitScale = Math.min((size.x - 16) / WORLD_WIDTH, usableHeight / WORLD_HEIGHT);
       const targetZoom = Math.min(
@@ -543,12 +469,12 @@ export function MapView({
       pendingFitRef.current = false;
       setView({ zoom: map.getZoom(), fitZoom: fitZoomRef.current });
     }
-  }, [cancelPendingReveal]);
+  }, []);
 
   // ── 1. Инициализация карты, подложки и кластеров ──────────────────────────
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !libReady) return;
+    if (!container) return;
 
     let disposed = false;
     readyRef.current = { preview: false, markers: false, notified: false };
@@ -572,8 +498,8 @@ export function MapView({
       keyboard: true,
       keyboardPanDelta: 150,
       inertia: true,
-      fadeAnimation: true,
-      zoomAnimation: true,
+      fadeAnimation: !overlay,
+      zoomAnimation: !overlay,
       touchZoom: true,
       preferCanvas: false,
     });
@@ -593,10 +519,43 @@ export function MapView({
     // переносится в верхнюю панель (610) и рисуется поверх меток.
     createPane('districtLabelsPane', 590);
     createPane('districtActiveLabelsPane', 610);
-    createPane(SPIDER_ORIGIN_PANE, 640);
+    map.on('dragstart', () => follow(false));
+    createPane('playerPane', 645).style.pointerEvents = 'none';
+    const player = L.circleMarker([0, 0], {
+      pane: 'playerPane', interactive: false, radius: 5, weight: 2,
+      color: '#ffffff', fillColor: '#0087cd', fillOpacity: 1,
+    });
+    let positionTimeout: number | undefined;
+    const updatePlayer = (event: Event) => {
+      const { x, y, near } = (event as CustomEvent<{x: number; y: number; near: number | null}>).detail;
+      if (!(x > 0 && x < 6144 && y > 0 && y < 4096)) {
+        player.remove();
+        playerRef.current = null;
+        setNearId(null);
+        return;
+      }
+      setNearId(near);
+      const next = L.latLng(placeToLatLng({ fx: x / 6144, fy: y / 4096 }));
+      const first = !playerRef.current;
+      playerRef.current = next;
+      player.setLatLng(next).addTo(map);
+      if (followRef.current && selectedRef.current === null && !selectedDistrictRef.current) {
+        const distance = map.project(map.getCenter()).distanceTo(map.project(next));
+        if (first || distance > 180) map.setView(next, first ? 2 : map.getZoom(), { animate: false });
+        else if (distance > 1.3) map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
+      }
+      window.clearTimeout(positionTimeout);
+      positionTimeout = window.setTimeout(() => {
+        player.remove();
+        playerRef.current = null;
+        setNearId(null);
+      }, 6000);
+    };
+    window.addEventListener('atlas-position', updatePlayer);
 
     map.setView(L.latLng(WORLD_HEIGHT / 2, WORLD_WIDTH / 2), -0.5, { animate: false });
     fitView(false);
+    map.setView(CITY_CENTER, overlay ? 1.5 : 0.75, { animate: false });
 
     // Быстрое превью лежит под тайлами: мгновенно показывает карту при загрузке
     // и закрывает возможные щели между тайлами во время зума.
@@ -607,8 +566,6 @@ export function MapView({
       alt: 'Карта Сильвернии',
       zIndex: 1,
     });
-    preview.addTo(map);
-
     let previewSettled = false;
     const settlePreview = (ok: boolean) => {
       if (disposed || previewSettled) return;
@@ -618,6 +575,7 @@ export function MapView({
     };
     preview.once('load', () => settlePreview(true));
     preview.once('error', () => settlePreview(false));
+    preview.addTo(map);
 
     // Подложка нарезана на тайлы 512×512 (уровни 0–2). В отличие от одной
     // картинки 6144×4096, браузер растеризует и анимирует только видимые
@@ -665,47 +623,7 @@ export function MapView({
       opacity: 0.72,
     }).addTo(map);
 
-    const mobileInit = window.innerWidth < MOBILE_BREAKPOINT;
-    // Раскрытие скопления: ровный веер по реальным направлениям + пунктирные
-    // ножки к точкам настоящего положения меток (см. src/lib/spider.ts).
-    installTrueSpiderfy();
-    const clusterGroup = L.markerClusterGroup({
-      showCoverageOnHover: false,
-      maxClusterRadius: (zoom) =>
-        mobileInit
-          ? zoom >= 2
-            ? 44
-            : zoom >= 1
-              ? 64
-              : 72
-          : zoom >= 2
-            ? 84
-            : zoom >= 1
-              ? 100
-              : 64,
-      // Кластеры остаются и на максимальном зуме: тесные метки собираются в
-      // аккуратные группы, а по клику раскрываются «веером» (spiderfy).
-      spiderfyOnMaxZoom: true,
-      spiderfyDistanceMultiplier: 1.35,
-      spiderLegPolylineOptions: {
-        weight: 1.5,
-        color: '#ffe9bf',
-        opacity: 0.82,
-        className: 'spider-leg',
-      },
-      zoomToBoundsOnClick: true,
-      removeOutsideVisibleBounds: true,
-      // Анимация кластеров в leaflet.markercluster синхронно перестраивает
-      // сотни DOM-узлов и блокирует панорамирование до конца «зум-анимации».
-      // Карта уже анимируется средствами Leaflet, поэтому кластеры обновляем
-      // сразу по завершении зума — без задержек и лишних слоёв.
-      animate: false,
-      animateAddingMarkers: false,
-      chunkedLoading: false,
-      iconCreateFunction: createClusterIcon,
-    });
-    clusterRef.current = clusterGroup;
-    clusterGroup.addTo(map);
+    layerRef.current = L.layerGroup().addTo(map);
 
     // Контуры районов, их подписи и «прожектор» для выбранного квартала.
     const districtGroup = L.layerGroup();
@@ -771,6 +689,11 @@ export function MapView({
         fitZoomRef.current = map.getZoom();
       }
       const zoom = map.getZoom();
+      // Leaflet adds its own classes to the container. Replacing className
+      // during a zoom would remove leaflet-container and collapse tile widths.
+      container.classList.toggle('is-overview', zoom < 0);
+      container.classList.toggle('is-city', zoom >= 0 && zoom < 1.5);
+      container.classList.toggle('is-street', zoom >= 1.5);
       const fitZoom = fitZoomRef.current;
       setView((previous) =>
         previous.zoom === zoom && previous.fitZoom === fitZoom ? previous : { zoom, fitZoom },
@@ -808,24 +731,9 @@ export function MapView({
       if (!mapPane?.classList.contains('leaflet-zoom-anim')) return;
       (map as unknown as { _onZoomTransitionEnd?: () => void })._onZoomTransitionEnd?.();
     };
-    const handleContainerKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      const target = event.target as HTMLElement | null;
-      if (target && target.classList.contains('sp-cluster-icon')) {
-        event.preventDefault();
-        target.click();
-      }
-    };
-
-    const handleUnspiderfied = () => {
-      cleanupSpiderOrigins(clusterGroup);
-    };
-
     map.on('zoomend', handleZoomEnd);
     map.on('moveend', handleMoveEnd);
     map.on('click', handleMapClick);
-    clusterGroup.on('unspiderfied', handleUnspiderfied);
-    container.addEventListener('keydown', handleContainerKeyDown);
     container.addEventListener('pointerdown', finishActiveZoom, true);
     container.addEventListener('mousedown', finishActiveZoom, true);
     container.addEventListener('touchstart', finishActiveZoom, { capture: true, passive: true });
@@ -835,21 +743,18 @@ export function MapView({
 
     return () => {
       disposed = true;
-      pendingRevealRef.current?.();
-      pendingRevealRef.current = null;
-      container.removeEventListener('keydown', handleContainerKeyDown);
       container.removeEventListener('pointerdown', finishActiveZoom, true);
       container.removeEventListener('mousedown', finishActiveZoom, true);
       container.removeEventListener('touchstart', finishActiveZoom, true);
       container.removeEventListener('wheel', finishActiveZoom, true);
-      clusterGroup.off('unspiderfied', handleUnspiderfied);
-      cleanupSpiderOrigins(clusterGroup);
       map.off('zoomend', handleZoomEnd);
       map.off('moveend', handleMoveEnd);
       map.off('click', handleMapClick);
+      window.removeEventListener('atlas-position', updatePlayer);
+      window.clearTimeout(positionTimeout);
       map.remove();
       mapRef.current = null;
-      clusterRef.current = null;
+      layerRef.current = null;
       markersRef.current = new Map();
       shownRef.current = new Set();
       initializedRef.current = false;
@@ -860,14 +765,14 @@ export function MapView({
       districtLabelsGroupRef.current = null;
       districtMaskRef.current = null;
     };
-  }, [applyDistrictStyles, fitView, libReady, settleReady]);
+  }, [applyDistrictStyles, fitView, settleReady, follow]);
 
   // ── 2. Создание меток и первичное заполнение карты ────────────────────────
   useEffect(() => {
-    const group = clusterRef.current;
-    if (!group || !mapRef.current || !libReady) return;
+    const group = layerRef.current;
+    if (!group || !mapRef.current) return;
 
-    const markers = new Map<number, AtlasMarker>();
+    const markers = markersRef.current;
 
     const createMarker = (place: Place): AtlasMarker => {
       const category = place.category;
@@ -917,67 +822,58 @@ export function MapView({
       return marker;
     };
 
-    for (const place of places) markers.set(place.id, createMarker(place));
+    for (const place of places) {
+      if (!markers.has(place.id)) markers.set(place.id, createMarker(place));
+    }
+    // Existing markers are already mounted. The visibility effect below
+    // will insert only new discoveries, preserving the current view.
+    if (initializedRef.current) return;
     markersRef.current = markers;
 
-    const initialActive = activeRef.current;
-    const initialFound = foundRef.current;
-    const initialHideFound = hideFoundRef.current;
-    const initial: AtlasMarker[] = [];
-    shownRef.current = new Set();
-
-    for (const marker of markers.values()) {
-      const id = marker.place.id;
-      const show = initialActive.has(marker.place.cat) && !(initialHideFound && initialFound.has(id));
-      if (show) {
-        shownRef.current.add(id);
-        initial.push(marker);
-      }
-    }
-
-    group.addLayers(initial);
     initializedRef.current = true;
 
     applyDistrictStyles();
     settleReady('markers');
-  }, [applyDistrictStyles, places, libReady, settleReady, syncMarkerOnAdd]);
+  }, [applyDistrictStyles, places, settleReady, syncMarkerOnAdd]);
 
   // ── 3. Синхронизация фильтров, найденного и скрытия найденных ─────────────
   useEffect(() => {
-    const group = clusterRef.current;
+    const group = layerRef.current;
     if (!group || !initializedRef.current) return;
 
-    const toAdd: AtlasMarker[] = [];
-    const toRemove: AtlasMarker[] = [];
-
+    const map = mapRef.current;
+    if (!map) return;
+    const visible: AtlasMarker[] = [];
     for (const marker of markersRef.current.values()) {
-      const id = marker.place.id;
-      const shouldShow =
-        activeCategories.has(marker.place.cat) &&
-        (!restrictDistrictId || marker.place.district === restrictDistrictId) &&
-        !(hideFound && found.has(id));
-      const isShown = shownRef.current.has(id);
-
-      if (shouldShow && !isShown) {
-        shownRef.current.add(id);
-        toAdd.push(marker);
-      } else if (!shouldShow && isShown) {
-        shownRef.current.delete(id);
-        toRemove.push(marker);
-      }
+      const { id, cat, district } = marker.place;
+      if (activeCategories.has(cat) && (!restrictDistrictId || district === restrictDistrictId)
+          && !(hideFound && found.has(id))) {
+        visible.push(marker);
+        syncMarker(marker);
+      } else if (shownRef.current.delete(id)) group.removeLayer(marker);
     }
-
-    if (toRemove.length > 0) group.removeLayers(toRemove);
-    if (toAdd.length > 0) group.addLayers(toAdd);
-
-    for (const marker of markersRef.current.values()) syncMarker(marker);
-  }, [activeCategories, found, hideFound, restrictDistrictId, syncMarker]);
+    const renderNearby = () => {
+      const bounds = map.getBounds().pad(0.35);
+      for (const marker of visible) {
+        const id = marker.place.id;
+        if (bounds.contains(marker.getLatLng())) {
+          if (!shownRef.current.has(id)) {
+            shownRef.current.add(id);
+            group.addLayer(marker);
+          }
+        } else if (shownRef.current.delete(id)) group.removeLayer(marker);
+      }
+    };
+    renderNearby();
+    map.on('moveend', renderNearby);
+    return () => { map.off('moveend', renderNearby); };
+  }, [activeCategories, found, hideFound, restrictDistrictId, syncMarker, places]);
 
   // ── 3b. Контуры и подписи районов ─────────────────────────────────────────
   useEffect(() => {
-    if (!libReady) return;
+
     applyDistrictStyles();
-  }, [applyDistrictStyles, libReady, showDistricts, selectedDistrictId]);
+  }, [applyDistrictStyles, showDistricts, selectedDistrictId]);
 
   // ── 4. Подсветка выбранной метки ──────────────────────────────────────────
   useEffect(() => {
@@ -998,14 +894,15 @@ export function MapView({
   // ── 5. Перелёт к выбранной метке из поиска, избранного или «Случайной находки»
   useEffect(() => {
     if (!focusRequest) return;
+    follow(false);
     const map = mapRef.current;
     const container = containerRef.current;
-    const group = clusterRef.current;
+    const group = layerRef.current;
     if (!map || !container) return;
     const place = placeById.get(focusRequest.placeId);
     if (!place) return;
 
-    cancelPendingReveal();
+
     pendingFitRef.current = false;
 
     const marker = markersRef.current.get(place.id);
@@ -1026,84 +923,20 @@ export function MapView({
     const point = map.project(L.latLng(placeToLatLng(place)), targetZoom);
     const center = map.unproject(point.subtract(L.point(shiftX, shiftY)), targetZoom);
 
-    // Если выбранная метка оказалась в плотной группе, на максимальном зуме
-    // раскрываем её «веером» и мягко центрируем в свободной области экрана.
-    const reveal = () => {
-      if (!group || !marker || !group.hasLayer(marker)) return;
-      if (map.hasLayer(marker)) {
-        syncMarker(marker);
-        return;
-      }
-      group.zoomToShowLayer(marker, () => {
-        syncMarker(marker);
-        if (prefersReducedMotion()) return;
-        const zoom = map.getZoom();
-        const markerPoint = map.project(marker.getLatLng(), zoom);
-        const wantedCenter = markerPoint.subtract(L.point(shiftX, shiftY));
-        const currentCenter = map.project(map.getCenter(), zoom);
-        if (currentCenter.distanceTo(wantedCenter) > 26) {
-          map.panTo(map.unproject(wantedCenter, zoom), {
-            animate: true,
-            duration: 0.35,
-            easeLinearity: 0.3,
-          });
-        }
-      });
-    };
-
-    const currentCenterPoint = map.project(map.getCenter(), targetZoom);
-    const wantedCenterPoint = map.project(center, targetZoom);
-    const alreadyThere =
-      Math.abs(map.getZoom() - targetZoom) < 0.01 && currentCenterPoint.distanceTo(wantedCenterPoint) < 3;
-
-    if (alreadyThere) {
-      reveal();
-      return;
-    }
-
-    if (prefersReducedMotion()) {
-      map.setView(center, targetZoom, { animate: false });
-      reveal();
-      return;
-    }
-
-    // После перелёта раскрываем метку, если она всё ещё в кластере. Если
-    // пользователь сам коснётся карты или нажмёт кнопку управления — отменяем.
-    let active = true;
-    const detach = () => {
-      map.off('moveend', handleMoveEnd);
-      container.removeEventListener('pointerdown', cancel);
-      container.removeEventListener('wheel', cancel);
-      if (pendingRevealRef.current === cancel) pendingRevealRef.current = null;
-    };
-    const cancel = () => {
-      if (!active) return;
-      active = false;
-      detach();
-    };
-    const handleMoveEnd = () => {
-      if (!active) return;
-      active = false;
-      detach();
-      reveal();
-    };
-
-    pendingRevealRef.current = cancel;
-    map.once('moveend', handleMoveEnd);
-    container.addEventListener('pointerdown', cancel);
-    container.addEventListener('wheel', cancel, { passive: true });
-    map.flyTo(center, targetZoom, { duration: 0.85, easeLinearity: 0.22 });
-  }, [cancelPendingReveal, focusRequest, placeById, syncMarker]);
+    if (marker && group?.hasLayer(marker)) syncMarker(marker);
+    map.setView(center, targetZoom, { animate: !prefersReducedMotion() });
+  }, [focusRequest, placeById, syncMarker, follow]);
 
   // ── 5b. Перелёт к выбранному району с учётом открытых панелей ─────────────
   useEffect(() => {
     if (!districtFocusRequest) return;
+    follow(false);
     const map = mapRef.current;
     if (!map) return;
     const district = DISTRICT_BY_ID[districtFocusRequest.districtId];
     if (!district) return;
 
-    cancelPendingReveal();
+
     pendingFitRef.current = false;
 
     const bounds = L.latLngBounds(
@@ -1140,13 +973,14 @@ export function MapView({
       animate: !reduced,
       duration: 0.65,
     });
-  }, [cancelPendingReveal, districtFocusRequest]);
+  }, [districtFocusRequest, follow]);
 
   // ── 6. Возврат к обзору города по клику на логотип ────────────────────────
   useEffect(() => {
     if (resetRequest <= 0) return;
+    follow(false);
     fitView(true);
-  }, [resetRequest, fitView]);
+  }, [resetRequest, fitView, follow]);
 
   const scale = useMemo(() => getScaleBar(view.zoom), [view.zoom]);
   const zoomFactor = (2 ** view.zoom).toFixed(2).replace('.', ',');
@@ -1156,7 +990,7 @@ export function MapView({
   const handleZoomIn = () => {
     const map = mapRef.current;
     if (!map) return;
-    cancelPendingReveal();
+
     pendingFitRef.current = false;
     if (prefersReducedMotion()) map.setZoom(Math.min(MAX_ZOOM, map.getZoom() + 0.5), { animate: false });
     else map.zoomIn(0.5);
@@ -1164,12 +998,13 @@ export function MapView({
   const handleZoomOut = () => {
     const map = mapRef.current;
     if (!map) return;
-    cancelPendingReveal();
+
     pendingFitRef.current = false;
     if (prefersReducedMotion()) map.setZoom(Math.max(MIN_ZOOM, map.getZoom() - 0.5), { animate: false });
     else map.zoomOut(0.5);
   };
   const handleHome = () => {
+    follow(false);
     fitView(true);
   };
 
@@ -1180,9 +1015,10 @@ export function MapView({
       zoomOut: handleZoomOut,
       home: handleHome,
       panBy: (dx, dy) => {
+        follow(false);
         const map = mapRef.current;
         if (!map) return;
-        cancelPendingReveal();
+
         pendingFitRef.current = false;
         map.panBy([dx, dy], { animate: !prefersReducedMotion(), duration: 0.25 });
       },
@@ -1201,11 +1037,16 @@ export function MapView({
       }`}
     >
       <SilverBackdrop />
+      {following && nearby && !detailOpen && (
+        <button className="map-nearby" type="button" onClick={() => onSelectPlace(nearby.id)}>
+          Рядом · {nearby.title}
+        </button>
+      )}
       <div
         ref={containerRef}
         className="atlas-map"
         role="application"
-        aria-label="Карта Сильвернии. Перемещайтесь стрелками, приближайте клавишами плюс и минус. Метки, скопления и районы можно выбирать клавишей Enter."
+        aria-label="Карта Сильвернии. Перемещайтесь стрелками, приближайте клавишами плюс и минус. Метки и районы можно выбирать клавишей Enter."
       />
 
       <div className={`map-cartouche ${cartoucheHidden ? 'is-hidden' : ''}`} aria-hidden="true">
@@ -1235,6 +1076,14 @@ export function MapView({
       </div>
 
       <div className="map-controls" role="group" aria-label="Управление картой">
+        {overlay && (
+          <button type="button" className="map-control follow-player"
+            aria-label="Следовать за игроком" aria-pressed={following}
+            title={following ? 'Приостановить слежение' : 'Вернуться к игроку'}
+            onClick={() => follow(!following)}>
+            <LocateFixed size={19} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="map-control"

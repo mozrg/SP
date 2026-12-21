@@ -1,3 +1,6 @@
+import { DesktopBar } from './components/DesktopBar';
+import { discovery, loadDiscoveries, mergeDiscoveries, storeDiscoveries } from './lib/discoveries';
+import { matchPickup } from './lib/pickup';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanelLeftOpen, RefreshCw } from 'lucide-react';
 import rawPlaces from './data/places.json';
@@ -41,17 +44,20 @@ import {
 } from './components/Sidebar';
 import { TopBar, type GroupStat } from './components/TopBar';
 
-const CATALOG = buildCatalog(rawPlaces as RawPlaceRow[]);
-const PLACE_BY_ID = new Map<number, Place>(CATALOG.map((place) => [place.id, place]));
-const VALID_IDS: ReadonlySet<number> = new Set(PLACE_BY_ID.keys());
-const CATEGORY_COUNTS = countByCategory(CATALOG);
-const TOTALS_BY_GROUP = Object.fromEntries(
-  GROUPS.map((group) => [
-    group.id,
-    CATEGORIES_BY_GROUP[group.id].reduce((sum, category) => sum + CATEGORY_COUNTS[category.key], 0),
-  ]),
-) as Record<GroupId, number>;
-const TOTAL_PLACES = CATALOG.length;
+function makeCatalog(extra: RawPlaceRow[]) {
+  const CATALOG = buildCatalog(mergeDiscoveries(rawPlaces as RawPlaceRow[], extra));
+  const PLACE_BY_ID = new Map<number, Place>(CATALOG.map((place) => [place.id, place]));
+  const VALID_IDS: ReadonlySet<number> = new Set(PLACE_BY_ID.keys());
+  const CATEGORY_COUNTS = countByCategory(CATALOG);
+  const TOTALS_BY_GROUP = Object.fromEntries(
+    GROUPS.map((group) => [
+      group.id,
+      CATEGORIES_BY_GROUP[group.id].reduce((sum, category) => sum + CATEGORY_COUNTS[category.key], 0),
+    ]),
+  ) as Record<GroupId, number>;
+  const TOTAL_PLACES = CATALOG.length;
+  return { CATALOG, PLACE_BY_ID, VALID_IDS, CATEGORY_COUNTS, TOTALS_BY_GROUP, TOTAL_PLACES };
+}
 
 function emptyCategoryCounts(): Record<CategoryKey, number> {
   return Object.fromEntries(CATEGORIES.map((category) => [category.key, 0])) as Record<
@@ -62,6 +68,9 @@ function emptyCategoryCounts(): Record<CategoryKey, number> {
 
 export default function App() {
   const isDesktop = useMediaQuery(`(min-width: ${MOBILE_BREAKPOINT}px)`);
+  const [extra, setExtra] = useState(loadDiscoveries);
+  const { CATALOG, PLACE_BY_ID, VALID_IDS, CATEGORY_COUNTS, TOTALS_BY_GROUP, TOTAL_PLACES } =
+    useMemo(() => makeCatalog(extra), [extra]);
   const initialSnapshotRef = useRef<PersistedSnapshot | null>(null);
   if (!initialSnapshotRef.current) initialSnapshotRef.current = loadSnapshot(VALID_IDS);
   const initialSnapshot = initialSnapshotRef.current;
@@ -93,7 +102,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchLimit, setSearchLimit] = useState(SEARCH_STEP);
   const [searchFocusToken, setSearchFocusToken] = useState(0);
-  const searchResults = useMemo(() => searchPlaces(CATALOG, searchQuery), [searchQuery]);
+  const searchResults = useMemo(() => searchPlaces(CATALOG, searchQuery), [searchQuery, CATALOG]);
 
   const [helpOpen, setHelpOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
@@ -146,7 +155,7 @@ export default function App() {
       if (place) counts[place.cat] += 1;
     }
     return counts;
-  }, [found]);
+  }, [found, CATALOG]);
 
   const groupStats = useMemo<GroupStat[]>(
     () =>
@@ -159,7 +168,7 @@ export default function App() {
         ),
         total: TOTALS_BY_GROUP[group.id],
       })),
-    [foundByCategory],
+    [foundByCategory, TOTALS_BY_GROUP],
   );
 
   const districtStats = useMemo(() => {
@@ -171,7 +180,7 @@ export default function App() {
       if (found.has(place.id)) stats[place.district].found += 1;
     }
     return stats;
-  }, [found]);
+  }, [found, CATALOG]);
 
   const restrictDistrictId = selectedDistrictId !== null && onlyDistrict ? selectedDistrictId : null;
 
@@ -184,14 +193,63 @@ export default function App() {
       count += 1;
     }
     return count;
-  }, [activeCategories, restrictDistrictId, hideFound, found]);
+  }, [activeCategories, restrictDistrictId, hideFound, found, CATALOG]);
 
   const favoritePlaces = useMemo(
     () => CATALOG.filter((place) => favorites.has(place.id)),
-    [favorites],
+    [favorites, CATALOG],
   );
 
   const selectedPlace = selectedId !== null ? PLACE_BY_ID.get(selectedId) ?? null : null;
+  useEffect(() => {
+    if (location.hostname !== 'silvernia.invalid') return;
+    const bridge = (window as Window & { chrome?: { webview?: EventTarget & {
+      postMessage(value: string): void;
+    } } }).chrome?.webview;
+    if (!bridge) return;
+    const target = selectedPlace && !found.has(selectedPlace.id) ? selectedPlace : null;
+    const receive = (event: Event) => {
+      const data = String((event as MessageEvent).data);
+      const [action, category, x, y] = data.split(':');
+      if (action === 'ui') return;
+      if (action === 'position') {
+        const nearby = matchPickup(CATALOG, 'lost-package', Number(x), Number(y))
+          ?? matchPickup(CATALOG, 'interact', Number(x), Number(y));
+        window.dispatchEvent(new CustomEvent('atlas-position', {
+          detail: { x: Number(x), y: Number(y), near: nearby?.id ?? null },
+        }));
+        return;
+      }
+      let place = action === 'pickup'
+        ? matchPickup(CATALOG, category, Number(x), Number(y))
+        : target && data === String(target.id) ? target : null;
+      let created = false;
+      if (!place && action === 'pickup') {
+        const row = discovery(CATALOG, category, Number(x), Number(y));
+        if (row) {
+          const updated = [...extra, row];
+          try { storeDiscoveries(updated); } catch {
+            bridge.postMessage('status:Ошибка сохранения новой точки');
+            return;
+          }
+          setExtra(updated);
+          place = makeCatalog(updated).PLACE_BY_ID.get(row[0]) ?? null;
+          created = true;
+        }
+      }
+      if (!place || found.has(place.id)) {
+        bridge.postMessage(place ? 'status:Уже найдено · #' + place.id : 'status:Нет однозначной точки рядом');
+        return;
+      }
+      const id = place.id;
+      setFound(previous => new Set(previous).add(id));
+      showToast(`Найдено · ${place.title}`);
+      bridge.postMessage(`status:${created ? 'Новая точка' : 'Найдено'} · ${place.title}`);
+    };
+    bridge.addEventListener('message', receive);
+    bridge.postMessage(target ? String(target.id) : '');
+    return () => bridge.removeEventListener('message', receive);
+  }, [selectedPlace, found, showToast, CATALOG, extra]);
 
   // ── Районы ────────────────────────────────────────────────────────────────
   const flyToDistrict = useCallback((districtId: DistrictId) => {
@@ -261,7 +319,7 @@ export default function App() {
       const place = PLACE_BY_ID.get(id);
       if (place) openPlace(place, { fromMap: true });
     },
-    [openPlace],
+    [openPlace, PLACE_BY_ID],
   );
 
   const handlePickPlace = useCallback(
@@ -269,7 +327,7 @@ export default function App() {
       setMobilePanel(null);
       openPlace(place);
     },
-    [openPlace],
+    [openPlace, PLACE_BY_ID],
   );
 
   const handleCloseCard = useCallback(() => {
@@ -384,7 +442,7 @@ export default function App() {
     const pick = pool[Math.floor(Math.random() * pool.length)];
     setMobilePanel(null);
     openPlace(pick);
-  }, [activeCategories, found, openPlace, restrictDistrictId, selectedId, showToast]);
+  }, [activeCategories, found, openPlace, restrictDistrictId, selectedId, showToast, CATALOG]);
 
   // ── Обзор города ──────────────────────────────────────────────────────────
   const handleHome = useCallback(() => {
@@ -437,7 +495,7 @@ export default function App() {
     } else {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
-  }, [mapReady, openPlace]);
+  }, [mapReady, openPlace, PLACE_BY_ID]);
 
   useEffect(() => {
     const current = window.location.hash;
@@ -473,7 +531,7 @@ export default function App() {
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [openPlace]);
+  }, [openPlace, PLACE_BY_ID]);
 
   // ── Горячие клавиши ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -632,6 +690,7 @@ export default function App() {
         onHome={handleHome}
       />
 
+      {location.hostname === 'silvernia.invalid' && <DesktopBar />}
       <main className="workspace" aria-busy={!mapReady}>
         <h1 className="sr-only">
           Атлас Сильвернии — интерактивная карта города из игры Silver Palace

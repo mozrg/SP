@@ -1,0 +1,462 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using System.IO;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Runtime.InteropServices;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Web.WebView2.Core;
+
+class Overlay : Form {
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mods,Keys key);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd,out Rectangle rect);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd,ref Point point);
+
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+
+    readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill };
+    readonly Timer timer = new Timer { Interval = 20 };
+    bool automatic = true, ready;
+    string status = "Ожидание игры";
+    string Status {
+        get => status;
+        set {
+            if(value == status) return;
+            status = value;
+            Send("state",value);
+        }
+    }
+
+    void Send(string key,string value) {
+        if(ready && !IsDisposed) web.CoreWebView2.PostWebMessageAsString("ui:"+key+":"+value);
+    }
+
+    void Command(string command) {
+        switch(command) {
+            case "ready":
+                ready = true;
+                Send("state",Status);
+                Send("history",string.Join("\n",events.Reverse()));
+                break;
+            case "auto":
+                automatic = !automatic;
+                generation++;
+                interaction.Reset();
+                timer.Enabled = automatic;
+                Status = automatic ? (inGame ? "Игра подключена" : "Ожидание игры") : "Пауза";
+                break;
+            case "min": WindowState = FormWindowState.Minimized; break;
+            case "size":
+                WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+                break;
+            case "close": BeginInvoke(new Action(Close)); break;
+        }
+    }
+    readonly Interaction interaction = new Interaction();
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly System.Threading.SemaphoreSlim locator = new System.Threading.SemaphoreSlim(1);
+    IntPtr lastWindow;
+    uint lastPid;
+    bool inGame, down;
+    long nextFrame;
+    readonly Queue<string> events = new Queue<string>();
+    readonly Dictionary<string,long> notices = new Dictionary<string,long>();
+    LootReader reader;
+    bool reading, identifying;
+    long nextPosition, nextText, nextReward, lastChest = -10000;
+    readonly string[] args = Environment.GetCommandLineArgs();
+
+    void Report(string message) {
+
+        events.Enqueue(DateTime.Now.ToString("HH:mm:ss") + "   " + message);
+        if(events.Count > 20) events.Dequeue();
+        Send("history",string.Join("\n",events.Reverse()));
+    }
+    int generation, pending;
+    string target = "";
+
+    [STAThread] static void Main(string[] args) {
+        SetProcessDPIAware();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new Overlay(Array.IndexOf(args,"--test") >= 0));
+    }
+
+    Overlay(bool test) {
+        Text = "Сильверния · Ctrl+Shift+M — скрыть или показать";
+        TopMost = true;
+        Size = new Size(550,369);
+        StartPosition = FormStartPosition.Manual;
+        var screen = Screen.PrimaryScreen.WorkingArea;
+        Location = new Point(screen.Right-Width-12,screen.Top+5);
+        MinimumSize = new Size(480,330);
+        BackColor = Color.FromArgb(15,21,49);
+        FormBorderStyle = FormBorderStyle.None;
+        MaximizedBounds = screen;
+        web.DefaultBackgroundColor = BackColor;
+        Controls.Add(web);
+        timer.Tick += (s,e) => Scan();
+        Shown += async (s,e) => {
+            try {
+                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SilverniaAtlas",test ? "Test" : "Profile"));
+                await web.EnsureCoreWebView2Async(env);
+                var core = web.CoreWebView2;
+                core.Settings.IsNonClientRegionSupportEnabled = true;
+                core.Settings.AreDefaultContextMenusEnabled = false;
+                core.Settings.IsZoomControlEnabled = false;
+                core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                core.SetVirtualHostNameToFolderMapping("silvernia.invalid",Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"atlas"),CoreWebView2HostResourceAccessKind.Deny);
+                core.NavigationStarting += (_,a) => a.Cancel = !a.Uri.StartsWith("https://silvernia.invalid/",StringComparison.Ordinal);
+                core.NewWindowRequested += (_,a) => a.Handled = true;
+                try { reader = new LootReader(); }
+                catch(Exception) { reader = null; }
+                Report(reader?.Available == true ? "Распознавание наград включено" : "Распознавание текста недоступно");
+                bool testSent = false;
+                core.WebMessageReceived += (_,a) => {
+                    var msg = a.TryGetWebMessageAsString();
+                    if(msg.StartsWith("ui:")) { Command(msg.Substring(3)); return; }
+                    if(msg.StartsWith("status:")) {
+                        Report(msg.Substring(7));
+                        return;
+                    }
+                    target = msg;
+                    if((test || args.Contains("--recover")) && !testSent) {
+                        testSent = true;
+                        if(test) Hide();
+                        Replay(test);
+                        if(!test) timer.Start();
+                    } else if(!test && !timer.Enabled && automatic) {
+                        Status = "Ожидание игры";
+                        timer.Start();
+                    }
+                };
+                if(test) {
+                    var check = new Timer { Interval = 500 };
+                    int attempts = 0;
+                    check.Tick += async (_,a) => {
+                        string expected = args.Length == 6 ? "[310006,51000011131803]" :
+                            args.Length >= 4 ? "[800107044]" : "[40000,102041,50000000105051]";
+                        var result = await core.ExecuteScriptAsync(expected+@".every(id=>JSON.parse(localStorage.getItem('silvernia-atlas:v2'))?.found.includes(id))
+                            && !document.querySelector('.sp-cluster-icon')
+                            && [...document.querySelectorAll('.leaflet-tile-loaded')].some(tile=>{
+                                const view=document.querySelector('.atlas-map').getBoundingClientRect();
+                                const r=tile.getBoundingClientRect();
+                                const x=view.x+view.width/2, y=view.y+view.height/2;
+                                return tile.naturalWidth && r.left<=x && r.right>=x && r.top<=y && r.bottom>=y;
+                            })"+(args.Length==6 ? " && !!document.querySelector('.map-nearby')?.textContent.includes('посылка')" : ""));
+                        if(result == "true" || ++attempts > 70) {
+                            check.Stop();
+                            await core.ExecuteScriptAsync("localStorage.clear()");
+                            Environment.ExitCode = result == "true" ? 0 : 1;
+                            Close();
+                        }
+                    };
+                    check.Start();
+                } else {
+                    int id = 0;
+                    foreach(var key in new[]{Keys.M,Keys.F})
+                        if(!RegisterHotKey(Handle,++id,0x4006,key))
+                            Report("Сочетание Ctrl+Shift+"+key+" занято");
+                }
+                core.Navigate("https://silvernia.invalid/index.html");
+
+            } catch(Exception ex) {
+                if(!test) MessageBox.Show(this,ex.Message,"Не удалось загрузить WebView2");
+                Environment.ExitCode = 2;
+                Close();
+            }
+        };
+        FormClosed += (s,e) => {
+            timer.Dispose();
+
+            for(int i=1;i<=2;i++) UnregisterHotKey(Handle,i);
+        };
+    }
+
+    void Mark() {
+        if(target.Length > 0) web.CoreWebView2.PostWebMessageAsString(target);
+    }
+
+    static Rectangle GameBounds(IntPtr window) {
+        var origin = new Point();
+        if(!GetClientRect(window,out var rect) || !ClientToScreen(window,ref origin))
+            return Rectangle.Empty;
+        return new Rectangle(origin,rect.Size);
+    }
+
+    static Rectangle HudRegion(Rectangle bounds, int x,int y,int width,int height) {
+        double scale = bounds.Height / 1080.0;
+        return new Rectangle(bounds.X+(int)Math.Round(x*scale),bounds.Y+(int)Math.Round(y*scale),
+            (int)Math.Round(width*scale),(int)Math.Round(height*scale));
+    }
+
+    static Rectangle Mini(Rectangle bounds) => HudRegion(bounds,110,62,160,160);
+    static Rectangle Hint(Rectangle bounds) => HudRegion(bounds,924,460,284,210);
+
+    protected override void WndProc(ref Message m) {
+        if(m.Msg != 0x312) { base.WndProc(ref m); return; }
+        switch(m.WParam.ToInt32()) {
+            case 1:
+                if(Visible && WindowState != FormWindowState.Minimized) Hide();
+                else { Show(); WindowState = FormWindowState.Normal; Activate(); }
+                break;
+            case 2: Mark(); break;
+        }
+    }
+
+    static Bitmap CaptureScreen(Rectangle rect) {
+        var image = new Bitmap(rect.Width,rect.Height);
+        try {
+            using(var g = Graphics.FromImage(image)) g.CopyFromScreen(rect.Location,Point.Empty,rect.Size);
+            return image;
+        } catch { image.Dispose(); throw; }
+    }
+
+    bool IsGame(IntPtr window) {
+        GetWindowThreadProcessId(window,out uint pid);
+        if(lastWindow != window || lastPid != pid) {
+            interaction.Reset();
+            lastWindow = window;
+            lastPid = pid;
+            inGame = false;
+            down = false;
+            if(pid == 0) return false;
+            try {
+                using var process = Process.GetProcessById((int)pid);
+                inGame = process.ProcessName.Equals("SilverPalaceClient-Win64-Shipping",StringComparison.OrdinalIgnoreCase);
+            } catch(ArgumentException) { return false; }
+            if(automatic) Status = inGame ? "Игра подключена" : "Ожидание игры";
+        }
+        return inGame;
+    }
+
+    void Scan() {
+        try {
+            var window = GetForegroundWindow();
+            if(!IsGame(window)) return;
+            long now = clock.ElapsedMilliseconds;
+            bool pressed = GetAsyncKeyState((int)Keys.F) < 0;
+            bool edge = pressed && !down;
+            down = pressed;
+            if(now < nextFrame && !edge) return;
+            nextFrame = now+65;
+            var bounds = GameBounds(window);
+            var hint = Hint(bounds);
+            var map = Mini(bounds);
+            if(bounds.IsEmpty || !bounds.Contains(hint) ||
+               (Visible && WindowState != FormWindowState.Minimized && (Bounds.IntersectsWith(hint) || Bounds.IntersectsWith(map)))) {
+                interaction.Reset();
+                Status = "Перекрыта игра · Ctrl+Shift+M";
+                return;
+            }
+            if(edge) interaction.Press(now);
+            using var frame = CaptureScreen(hint);
+            var prompt = Prompt.Read(frame);
+            using var crop = CaptureScreen(map);
+            var mini = Encode(crop);
+            if(GetForegroundWindow() != window) { interaction.Reset(); return; }
+            var completed = interaction.Observe(prompt,mini,now);
+            if(prompt == "chest") lastChest = now;
+            if(completed != null) ProcessAction(completed);
+            if(now >= nextReward) {
+                nextReward = now+220;
+                var reward = DetectReward(bounds,CaptureScreen,now-lastChest>3500);
+                if(reward != null && GetForegroundWindow()==window) Notice(reward,mini,now);
+            }
+            if(prompt == "interact" && reader?.Available == true && !identifying && now >= nextIdentify) {
+                nextIdentify = now+450;
+                Identify(frame,window);
+            }
+            if(prompt != null) Status = prompt == "chest" ? "Сундук рядом" : "Действие рядом";
+            else if(Status.EndsWith("рядом")) Status = "Игра подключена";
+            if(now >= nextPosition && pending == 0) {
+                nextPosition = now+145;
+                Locate(null,mini);
+            }
+            if(!reading && reader?.Available == true && now >= nextText) {
+                nextText = now+650;
+                CheckLoot(window,bounds,mini,now);
+            }
+        } catch(Exception ex) {
+            automatic = timer.Enabled = false;
+            Status = "Ошибка захвата · "+ex.GetBaseException().Message;
+        }
+    }
+
+    static Rectangle Feed(Rectangle bounds) => HudRegion(bounds,1606,380,290,300);
+
+    static string DetectReward(Rectangle bounds,Func<Rectangle,Bitmap> capture,bool allowPuzzle) {
+        var feed = Feed(bounds);
+        if(!bounds.Contains(feed)) return null;
+        using var items = capture(feed);
+        if(Prompt.Parcel(items)) return "lost-package";
+        if(!allowPuzzle) return null;
+        using var receipt = capture(HudRegion(bounds,895,575,130,54));
+        using var rep = capture(HudRegion(bounds,862,166,184,60));
+        return Prompt.PuzzleReward(receipt,rep) ? "puzzle-reward" : null;
+    }
+
+    void Notice(string category,byte[] mini,long now) {
+        bool repeat = notices.TryGetValue(category,out long last) && now-last < 1900;
+        notices[category] = now;
+        if(!repeat) Locate(category,mini);
+    }
+
+    long nextIdentify;
+    async void Identify(Bitmap hint, IntPtr window) {
+        identifying = true;
+        int version = generation;
+        try {
+            using var enlarged = new Bitmap(hint,568,420);
+            var lines = await reader.Read(enlarged);
+            if(IsDisposed || generation != version || GetForegroundWindow()!=window) return;
+            var categories = lines.Select(LootReader.Category).Where(x => x!=null).Distinct().ToArray();
+            if(categories.Length == 1) interaction.Identify(categories[0]);
+        } catch { nextIdentify = clock.ElapsedMilliseconds + 5000; }
+        finally { identifying = false; }
+    }
+
+    async void CheckLoot(IntPtr window,Rectangle bounds,byte[] mini,long now) {
+        reading = true;
+        int version = generation;
+        try {
+            // Different feeds: left-side pickups and centre reward banners.
+            foreach(var region in new[]{Feed(bounds),HudRegion(bounds,12,245,565,536),HudRegion(bounds,620,534,680,284)}) {
+                if(!bounds.Contains(region) || GetForegroundWindow()!=window ||
+                   (Visible && WindowState != FormWindowState.Minimized && Bounds.IntersectsWith(region))) continue;
+                using var crop = CaptureScreen(region);
+                using var larger = region == Feed(bounds) ? new Bitmap(crop,580,600) : null;
+                var lines = await reader.Read(larger ?? crop);
+                if(IsDisposed || generation != version || GetForegroundWindow()!=window) return;
+                foreach(var category in LootReader.Rewards(lines).Distinct()) {
+                    Notice(category,mini,now);
+                }
+            }
+        } catch(Exception ex) {
+            if(!IsDisposed) Report("Ошибка чтения награды · "+ex.GetBaseException().Message);
+            nextText = clock.ElapsedMilliseconds + 5000;
+        } finally { reading = false; }
+    }
+
+    void ProcessAction(Interaction.Action action) {
+        Locate(action.Key,action.Before,action.Pressed ? null : action.After);
+    }
+
+    // Test and explicit recovery of a previously missed collection both
+    // use actual screenshots, without fabricating a key press.
+    async void Replay(bool test) {
+        try {
+            if(args.Length == 6) {
+                // In the third and fourth frames only the old journal and an
+                // unopened object are visible. Neither is a new reward.
+                string[] expected = {"lost-package","puzzle-reward",null,null};
+                for(int i=0;i<4;i++) {
+                    using var frame = new Bitmap(args[i+2]);
+                    var rect = new Rectangle(Point.Empty,frame.Size);
+                    var reward = DetectReward(rect,r => frame.Clone(r,frame.PixelFormat),true);
+                    if(test && reward != expected[i]) throw new InvalidDataException($"Кадр {i+1}: {reward}");
+                    if(reward == null && !(test && i == 3)) continue;
+                    using var crop = frame.Clone(Mini(rect),frame.PixelFormat);
+                    Locate(reward,Encode(crop));
+                }
+                return;
+            }
+            if(args.Length >= 4) {
+                using var first = new Bitmap(args[2]);
+                using var last = new Bitmap(args[3]);
+                var bounds = new Rectangle(Point.Empty,first.Size);
+                if(first.Size != last.Size) throw new InvalidDataException("Разные размеры кадров");
+                using var hint = first.Clone(Hint(bounds),first.PixelFormat);
+                using var after = last.Clone(Hint(bounds),last.PixelFormat);
+                using var crop = first.Clone(Mini(bounds),first.PixelFormat);
+                using var end = last.Clone(Mini(bounds),last.PixelFormat);
+                var key = Prompt.Read(hint);
+                if(key == null || Prompt.Read(after) != null) throw new InvalidDataException("Нет смены подсказки");
+                var replay = new Interaction();
+                // Each still represents a stable interval.
+                for(int i=0;i<10;i++) {
+                    var action = replay.Observe(i<3 ? key : null,Encode(i<3 ? crop : end),i*100);
+                    if(action != null) ProcessAction(action);
+                }
+                return;
+            }
+            if(!test) return;
+            if(LootReader.Rewards(new[]{"Найдите сундук", "Улитка в банке"}).Any())
+                throw new InvalidDataException("Текст задания принят за награду");
+            if(!LootReader.Rewards(new[]{"Белый песок × 1","Потерянная посылка +1","Когнито-пин активирован"})
+                .SequenceEqual(new[]{"whitesand","lost-package","teleporter"}))
+                throw new InvalidDataException("Ошибка категорий");
+            var state = new Interaction();
+            var bytes = Locator.TestFrame();
+            state.Observe("chest",bytes,1);
+            for(int i=1;i<=8;i++)
+                if(state.Observe(null,bytes,100*i)!=null) throw new InvalidDataException("Одиночный кадр");
+            state.Reset();
+            state.Observe("interact",bytes,100);
+            state.Press(160);
+            for(int i=0;i<8;i++) {
+                var action = state.Observe(i==0 ? "interact" : null,bytes,200+i*100);
+                if(action != null) ProcessAction(action);
+            }
+            Locate("chest",Locator.TestFrame(3618,2077));
+            using var testPanel = new Bitmap(565,200);
+            using(var g = Graphics.FromImage(testPanel)) {
+                g.Clear(Color.Black);
+                using var font = new Font("Segoe UI",22);
+                g.DrawString("Получено",font,Brushes.White,10,20);
+                g.DrawString("Золотая омела × 1",font,Brushes.White,10,80);
+            }
+            var recognized = await reader.Read(testPanel);
+            foreach(var category in LootReader.Rewards(recognized))
+                Locate(category,Locator.TestFrame(4267,1174));
+        } catch(Exception ex) {
+            Report(ex.GetBaseException().Message);
+            if(test) { Environment.ExitCode = 3; Close(); }
+        }
+    }
+
+    static byte[] Encode(Bitmap image) {
+        using var stream = new MemoryStream();
+        image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+        return stream.ToArray();
+    }
+
+    async void Locate(string key,byte[] bytes,byte[] after = null) {
+        if(pending >= 6) { Report("Очередь распознавания заполнена"); return; }
+        pending++;
+        int version = generation;
+        try {
+            await locator.WaitAsync();
+            OpenCvSharp.Point? position, end = null;
+            try {
+                if(IsDisposed || generation != version) return;
+                position = await Task.Run(() => Locator.Locate(bytes));
+                if(after != null) end = await Task.Run(() => Locator.Locate(after));
+            } finally { locator.Release(); }
+            if(IsDisposed || generation != version) return;
+            if(key == null) {
+                if(inGame && !Status.EndsWith("рядом"))
+                    Status = position.HasValue ? "Позиция определена" : "Не видно мини-карту";
+                if(position.HasValue) web.CoreWebView2.PostWebMessageAsString($"position:map:{position.Value.X}:{position.Value.Y}");
+                return;
+            }
+            if(!position.HasValue) { Report("Сбор пропущен · не распознана мини-карта"); return; }
+            var pt = position.Value;
+            if(after != null && (!end.HasValue || Math.Pow(pt.X-end.Value.X,2)+Math.Pow(pt.Y-end.Value.Y,2)>25)) {
+                Report("Нет подтверждения · изменилось положение");
+                return;
+            }
+            web.CoreWebView2.PostWebMessageAsString($"pickup:{key}:{pt.X}:{pt.Y}");
+        } catch(Exception ex) {
+            if(!IsDisposed) Report("Ошибка мини-карты · "+ex.GetBaseException().Message);
+        } finally { pending--; }
+    }
+}
