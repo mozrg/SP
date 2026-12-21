@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_ACTIVE_KEYS } from '../data/categories';
+import {
+  createDefaultSnapshot,
+  loadSnapshot,
+  saveSnapshot,
+  STORAGE_KEY,
+  type PersistedSnapshot,
+} from './storage';
+
+class MemoryStorage implements Storage {
+  private data = new Map<string, string>();
+  public failWrites = false;
+
+  get length(): number {
+    return this.data.size;
+  }
+
+  clear(): void {
+    this.data.clear();
+  }
+
+  getItem(key: string): string | null {
+    return this.data.has(key) ? this.data.get(key)! : null;
+  }
+
+  key(index: number): string | null {
+    return [...this.data.keys()][index] ?? null;
+  }
+
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+
+  setItem(key: string, value: string): void {
+    if (this.failWrites) throw new Error('QuotaExceededError');
+    this.data.set(key, value);
+  }
+}
+
+const VALID_IDS = new Set([101, 102, 103]);
+
+describe('localStorage: прогресс исследования', () => {
+  it('по умолчанию включает 16 стартовых категорий и пустые отметки', () => {
+    const snapshot = loadSnapshot(VALID_IDS, new MemoryStorage());
+    expect(snapshot.found.size).toBe(0);
+    expect(snapshot.favorites.size).toBe(0);
+    expect([...snapshot.active]).toEqual(DEFAULT_ACTIVE_KEYS);
+    expect(snapshot.active.size).toBe(16);
+    expect(snapshot.hideFound).toBe(false);
+  });
+
+  it('сохраняет и восстанавливает отметки, избранное, фильтры и настройку', () => {
+    const storage = new MemoryStorage();
+    const snapshot: PersistedSnapshot = {
+      found: new Set([102, 101]),
+      favorites: new Set([103]),
+      active: new Set(['chest', 'teleporter']),
+      hideFound: true,
+    };
+    expect(saveSnapshot(snapshot, storage)).toBe(true);
+
+    const raw = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{}');
+    expect(raw.version).toBe(1);
+    expect(raw.found).toEqual([101, 102]);
+    expect(raw.active).toEqual(['chest', 'teleporter']);
+
+    const loaded = loadSnapshot(VALID_IDS, storage);
+    expect([...loaded.found].sort()).toEqual([101, 102]);
+    expect([...loaded.favorites]).toEqual([103]);
+    expect([...loaded.active]).toEqual(['chest', 'teleporter']);
+    expect(loaded.hideFound).toBe(true);
+  });
+
+  it('не падает на битом JSON и возвращает значения по умолчанию', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEY, '{oops');
+    const loaded = loadSnapshot(VALID_IDS, storage);
+    expect(loaded.found.size).toBe(0);
+    expect([...loaded.active]).toEqual(DEFAULT_ACTIVE_KEYS);
+    expect(loaded.hideFound).toBe(false);
+  });
+
+  it('отфильтровывает неизвестные ID и категории', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        found: [101, 999, '102', 'abc', null],
+        favorites: [103, 103, -5],
+        active: ['chest', 'unknown-category', 42],
+        hideFound: 'yes',
+      }),
+    );
+    const loaded = loadSnapshot(VALID_IDS, storage);
+    expect([...loaded.found].sort()).toEqual([101, 102]);
+    expect([...loaded.favorites]).toEqual([103]);
+    expect([...loaded.active]).toEqual(['chest']);
+    expect(loaded.hideFound).toBe(false);
+  });
+
+  it('уважает пустой набор включённых категорий', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ found: [], favorites: [], active: [], hideFound: false }));
+    const loaded = loadSnapshot(VALID_IDS, storage);
+    expect(loaded.active.size).toBe(0);
+  });
+
+  it('подставляет стартовые категории, если поле active отсутствует или не массив', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ found: [101], active: 'chest' }));
+    const loaded = loadSnapshot(VALID_IDS, storage);
+    expect([...loaded.active]).toEqual(DEFAULT_ACTIVE_KEYS);
+    expect([...loaded.found]).toEqual([101]);
+  });
+
+  it('возвращает false при ошибке записи и не бросает исключение', () => {
+    const storage = new MemoryStorage();
+    storage.failWrites = true;
+    expect(saveSnapshot(createDefaultSnapshot(), storage)).toBe(false);
+  });
+
+  it('умеет работать без localStorage', () => {
+    const snapshot = loadSnapshot(VALID_IDS, {
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+      setItem: () => undefined,
+    } as unknown as Storage);
+    expect(snapshot.found.size).toBe(0);
+    expect(snapshot.active.size).toBe(DEFAULT_ACTIVE_KEYS.length);
+  });
+});

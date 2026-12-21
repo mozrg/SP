@@ -1,0 +1,205 @@
+import { useEffect, useRef } from 'react';
+import {
+  Bookmark,
+  Check,
+  ExternalLink,
+  MapPin,
+  Move,
+  Shuffle,
+  X,
+} from 'lucide-react';
+
+interface HelpDialogProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+const HOTKEYS: Array<{ keys: string[]; label: string }> = [
+  { keys: ['/', 'Ctrl K'], label: 'Перейти к поиску' },
+  { keys: ['+', '−'], label: 'Приблизить или отдалить карту' },
+  { keys: ['←', '↑', '→', '↓'], label: 'Сдвинуть карту' },
+  { keys: ['0', 'Home'], label: 'Показать весь город и сбросить район' },
+  { keys: ['R'], label: 'Случайная находка' },
+  { keys: ['Esc'], label: 'Закрыть карточку, район или меню' },
+  { keys: ['?'], label: 'Открыть эту справку' },
+];
+
+const STEPS = [
+  {
+    icon: Move,
+    title: 'Двигайте карту',
+    text: 'Тяните мышью или пальцем. Колесо мыши и щипок двумя пальцами меняют масштаб.',
+  },
+  {
+    icon: MapPin,
+    title: 'Открывайте метки и районы',
+    text: 'Нажмите на значок, скопление с числом или контур квартала, чтобы приблизиться. На максимальном приближении скопление раскрывается веером: пунктир ведёт от каждого медальона к точке его реального места на карте. Карточка места расскажет, что это за находка, а вкладка «Районы» подсветит границы и покажет прогресс.',
+  },
+  {
+    icon: Check,
+    title: 'Отмечайте найденное',
+    text: 'Кнопка «Отметить найденной» добавляет метку в журнал находок. Прогресс сохраняется в этом браузере.',
+  },
+  {
+    icon: Bookmark,
+    title: 'Собирайте избранное',
+    text: 'Закладка в карточке сохраняет место во вкладке «Избранное». А «Случайная находка» выбирает неотмеченную метку из включённых категорий.',
+  },
+];
+
+export function HelpDialog({ open, onClose }: HelpDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    else if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="help-dialog"
+      aria-labelledby="help-title"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) dialogRef.current?.close();
+      }}
+    >
+      <div className="help-dialog__surface">
+        <header className="help-dialog__head">
+          <div>
+            <p className="help-dialog__kicker">Справка</p>
+            <h2 className="help-dialog__title" id="help-title">
+              Как читать атлас
+            </h2>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Закрыть справку"
+            onClick={() => dialogRef.current?.close()}
+          >
+            <X size={19} aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="help-dialog__scroll">
+          <p className="help-dialog__lead">
+            «Атлас Сильвернии» — навигатор по городу из Silver Palace. Здесь собраны сундуки,
+            ресурсы, телепорты, головоломки, двенадцать районов и другие метки, чтобы исследовать
+            Сильвернию было проще.
+          </p>
+
+          <div className="help-dialog__columns">
+            <section aria-labelledby="help-basics">
+              <h3 className="help-dialog__section-title" id="help-basics">
+                С чего начать
+              </h3>
+              <ol className="help-steps">
+                {STEPS.map((step, index) => {
+                  const Icon = step.icon;
+                  return (
+                    <li className="help-step" key={step.title}>
+                      <span className="help-step__icon" aria-hidden="true">
+                        <Icon size={18} />
+                      </span>
+                      <div>
+                        <p className="help-step__title">
+                          <span className="help-step__num">{index + 1}.</span> {step.title}
+                        </p>
+                        <p className="help-step__text">{step.text}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              <div className="help-tip">
+                <Shuffle size={17} aria-hidden="true" />
+                <p>
+                  Не знаете, куда пойти? Откройте вкладку <strong>«Районы»</strong> — атлас
+                  подсветит границы квартала, покажет его описание и статистику. А{' '}
+                  <strong>«Случайная находка»</strong> на панели управления картой откроет случайную
+                  неотмеченную метку.
+                </p>
+              </div>
+            </section>
+
+            <div className="help-dialog__side">
+              <section aria-labelledby="help-hotkeys">
+                <h3 className="help-dialog__section-title" id="help-hotkeys">
+                  Горячие клавиши
+                </h3>
+                <dl className="hotkey-list">
+                  {HOTKEYS.map((item) => (
+                    <div className="hotkey-row" key={item.label}>
+                      <dt>
+                        {item.keys.map((key) => (
+                          <kbd key={key}>{key}</kbd>
+                        ))}
+                      </dt>
+                      <dd>{item.label}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
+              <section aria-labelledby="help-data" className="help-about">
+                <h3 className="help-dialog__section-title" id="help-data">
+                  О данных
+                </h3>
+                <p>
+                  На карте <strong>4 857 меток</strong> в 21 категории. Подложка — внутриигровая
+                  карта Сильвернии размером 2,4 × 1,6 км, значки — из игры. Координаты и названия
+                  меток взяты из открытого набора сообщества{' '}
+                  <a
+                    href="https://hideoutgacha.com/games/silver-palace/interactive-map"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    Hideout Guides
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>{' '}
+                  (декабрь 2026). Границы 12 районов построены по игровой карте и меткам кварталов
+                  сообщества.
+                </p>
+                <p>
+                  Отметки о найденном, избранное и выбранные категории хранятся только в вашем
+                  браузере и никуда не отправляются. После обновлений игры расположение отдельных
+                  меток может измениться.
+                </p>
+                <p className="help-about__disclaimer">
+                  Неофициальный фанатский проект. Silver Palace, Сильверния и игровые материалы
+                  принадлежат Elementa Games и Silver Studio. Проект не связан с правообладателями и
+                  не одобрен ими.
+                </p>
+                <a
+                  className="text-link"
+                  href="https://silverpalace.elementagames.com/en-us/"
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  Официальный сайт Silver Palace
+                  <ExternalLink size={13} aria-hidden="true" />
+                </a>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <footer className="help-dialog__foot">
+          <p>Прогресс хранится локально — регистрация не нужна.</p>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => dialogRef.current?.close()}
+          >
+            Вернуться к карте
+          </button>
+        </footer>
+      </div>
+    </dialog>
+  );
+}

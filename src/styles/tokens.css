@@ -1,0 +1,132 @@
+:root {
+  color-scheme: dark;
+
+  /* Типографика */
+  --font-display: 'Oranienbaum', 'Times New Roman', Georgia, serif;
+  --font-ui: 'Golos Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+
+  /* Ночное небо Сильвернии и королевский индиго */
+  --night-1000: #030514;
+  --night-950: #06091e;
+  --night-900: #0a0f2c;
+  --night-850: #0e153b;
+  --night-800: #131c4c;
+  --night-750: #1a2560;
+  --night-700: #24327a;
+  --night-650: #2f3f93;
+
+  /* Лунное серебро */
+  --silver-50: #f7f8ff;
+  --silver-100: #e8ecff;
+  --silver-200: #ccd4f5;
+  --silver-300: #adb8e2;
+  --silver-400: #8c98cb;
+  --silver-500: #6f7bac;
+
+  /* Золото короны */
+  --gold-200: #fdeecb;
+  --gold-300: #f3d9a6;
+  --gold-400: #e6c38b;
+  --gold-500: #cba36b;
+  --gold-600: #a57e51;
+  --gold-ink: #211638;
+
+  /* Сияние лаванды и розы */
+  --lilac-200: #e0e4ff;
+  --lilac-300: #c6ceff;
+  --lilac-400: #a8b4ff;
+  --lilac-500: #8997f4;
+  --lilac-600: #6977da;
+  --rose-300: #f8bcd1;
+  --rose-400: #ee9fbd;
+  --mint-300: #a9e8d1;
+  --mint-400: #80d7b6;
+  --mint-ink: #051a14;
+  --danger-300: #f7abb8;
+  --danger-400: #e67f95;
+
+  /* Семантические токены */
+  --bg-app: var(--night-950);
+  --bg-panel: rgba(11, 16, 48, 0.94);
+  --bg-panel-solid: #0b1134;
+  --bg-panel-deep: #070b26;
+  --bg-raised: rgba(38, 52, 128, 0.5);
+  --bg-field: rgba(5, 8, 28, 0.68);
+  --bg-hover: rgba(182, 194, 255, 0.085);
+  --bg-active: rgba(243, 217, 166, 0.13);
+
+  --text-primary: var(--silver-100);
+  --text-strong: var(--silver-50);
+  --text-secondary: #c3cbf0;
+  --text-muted: #9ba6d8;
+  --text-faint: #7883b6;
+
+  --border-subtle: rgba(178, 192, 255, 0.14);
+  --border-default: rgba(190, 202, 255, 0.25);
+  --border-strong: rgba(218, 225, 255, 0.42);
+  --border-gold: rgba(240, 214, 164, 0.44);
+  --border-cool: rgba(170, 186, 255, 0.18);
+  --focus-ring: #ffe4ad;
+
+  --shadow-panel:
+    0 26px 68px rgba(2, 3, 20, 0.64),
+    0 4px 14px rgba(2, 3, 20, 0.42),
+    0 0 46px rgba(104, 120, 226, 0.12);
+  --shadow-pop:
+    0 28px 68px rgba(1, 2, 14, 0.74),
+    0 3px 12px rgba(1, 2, 14, 0.46),
+    0 0 34px rgba(124, 140, 242, 0.18);
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  /* Металлические текстуры для заголовков */
+  --metal-silver: linear-gradient(180deg, #ffffff 0%, #eef1ff 40%, #c4cffb 74%, #9eacf0 100%);
+  --metal-gold: linear-gradient(180deg, #fff5dc 0%, #f3d9a6 48%, #cba36b 100%);
+
+  /* Каркас */
+  --header-h: 74px;
+  --sidebar-w: 360px;
+  --sidebar-w-compact: 336px;
+  --card-w: 392px;
+  --card-w-compact: 348px;
+  --panel-gap: 14px;
+  --mobile-dock-space: 90px;
+
+  /* Движение */
+  --ease-out: cubic-bezier(0.22, 0.8, 0.28, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-fast: 150ms;
+  --t-med: 250ms;
+  --t-slow: 440ms;
+
+  --z-map: 0;
+  --z-map-overlay: 15;
+  --z-sidebar: 22;
+  --z-card: 30;
+  --z-topbar: 40;
+  --z-dock: 45;
+  --z-toast: 70;
+  --z-curtain: 100;
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.9 0 0 0 0 0.9 0 0 0 0 1 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (min-width: 900px) and (max-width: 1199px) {
+  :root {
+    --sidebar-w: var(--sidebar-w-compact);
+    --card-w: var(--card-w-compact);
+  }
+}
+
+@media (max-width: 899px) {
+  :root {
+    --header-h: 62px;
+    --panel-gap: 10px;
+  }
+}

@@ -1,0 +1,770 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PanelLeftOpen, RefreshCw } from 'lucide-react';
+import rawPlaces from './data/places.json';
+import {
+  ALL_CATEGORY_KEYS,
+  CATEGORIES,
+  CATEGORIES_BY_GROUP,
+  GROUPS,
+  type CategoryKey,
+  type GroupId,
+} from './data/categories';
+import { DISTRICTS, type DistrictId } from './data/districts';
+import {
+  buildCatalog,
+  countByCategory,
+  formatCount,
+  parsePlaceHash,
+  searchPlaces,
+  type Place,
+  type RawPlaceRow,
+} from './lib/atlas';
+import { copyTextToClipboard, useMediaQuery } from './lib/hooks';
+import { assetUrl, MOBILE_BREAKPOINT } from './lib/map';
+import { loadSnapshot, saveSnapshot, type PersistedSnapshot } from './lib/storage';
+import { DetailCard } from './components/DetailCard';
+import { DistrictCard } from './components/DistrictCard';
+import { HelpDialog } from './components/HelpDialog';
+import {
+  MapView,
+  type DistrictFocusRequest,
+  type FocusRequest,
+  type MapApi,
+} from './components/MapView';
+import { SilverPalaceCrest } from './components/SilverPalaceCrest';
+import { MobileDock, type MobilePanel } from './components/MobileDock';
+import {
+  SEARCH_STEP,
+  SidebarContent,
+  type SidebarContentProps,
+  type SidebarTab,
+} from './components/Sidebar';
+import { TopBar, type GroupStat } from './components/TopBar';
+
+const CATALOG = buildCatalog(rawPlaces as RawPlaceRow[]);
+const PLACE_BY_ID = new Map<number, Place>(CATALOG.map((place) => [place.id, place]));
+const VALID_IDS: ReadonlySet<number> = new Set(PLACE_BY_ID.keys());
+const CATEGORY_COUNTS = countByCategory(CATALOG);
+const TOTALS_BY_GROUP = Object.fromEntries(
+  GROUPS.map((group) => [
+    group.id,
+    CATEGORIES_BY_GROUP[group.id].reduce((sum, category) => sum + CATEGORY_COUNTS[category.key], 0),
+  ]),
+) as Record<GroupId, number>;
+const TOTAL_PLACES = CATALOG.length;
+
+function emptyCategoryCounts(): Record<CategoryKey, number> {
+  return Object.fromEntries(CATEGORIES.map((category) => [category.key, 0])) as Record<
+    CategoryKey,
+    number
+  >;
+}
+
+export default function App() {
+  const isDesktop = useMediaQuery(`(min-width: ${MOBILE_BREAKPOINT}px)`);
+  const initialSnapshotRef = useRef<PersistedSnapshot | null>(null);
+  if (!initialSnapshotRef.current) initialSnapshotRef.current = loadSnapshot(VALID_IDS);
+  const initialSnapshot = initialSnapshotRef.current;
+
+  // ── Состояние, которое сохраняется в localStorage ─────────────────────────
+  const [found, setFound] = useState<ReadonlySet<number>>(() => initialSnapshot.found);
+  const [favorites, setFavorites] = useState<ReadonlySet<number>>(() => initialSnapshot.favorites);
+  const [activeCategories, setActiveCategories] = useState<ReadonlySet<CategoryKey>>(
+    () => initialSnapshot.active,
+  );
+  const [hideFound, setHideFound] = useState<boolean>(initialSnapshot.hideFound);
+
+  // ── Состояние интерфейса ──────────────────────────────────────────────────
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const focusTokenRef = useRef(0);
+  const [resetRequest, setResetRequest] = useState(0);
+  const mapApiRef = useRef<MapApi | null>(null);
+
+  const [selectedDistrictId, setSelectedDistrictId] = useState<DistrictId | null>(null);
+  const [districtFocusRequest, setDistrictFocusRequest] = useState<DistrictFocusRequest | null>(null);
+  const districtFocusTokenRef = useRef(0);
+  const [onlyDistrict, setOnlyDistrict] = useState(false);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('categories');
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchLimit, setSearchLimit] = useState(SEARCH_STEP);
+  const [searchFocusToken, setSearchFocusToken] = useState(0);
+  const searchResults = useMemo(() => searchPlaces(CATALOG, searchQuery), [searchQuery]);
+
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const toastIdRef = useRef(0);
+
+  const [mapReady, setMapReady] = useState(false);
+  const [curtainGone, setCurtainGone] = useState(false);
+  const [mapImageError, setMapImageError] = useState(false);
+  const curtainTimerRef = useRef<number | null>(null);
+
+  // ── Сохранение прогресса ──────────────────────────────────────────────────
+  useEffect(() => {
+    saveSnapshot({ found, favorites, active: activeCategories, hideFound });
+  }, [found, favorites, activeCategories, hideFound]);
+
+  useEffect(() => {
+    setSearchLimit(SEARCH_STEP);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    if (isDesktop && mobilePanel !== null) setMobilePanel(null);
+  }, [isDesktop, mobilePanel]);
+
+  useEffect(
+    () => () => {
+      if (curtainTimerRef.current) window.clearTimeout(curtainTimerRef.current);
+    },
+    [],
+  );
+
+  // ── Тост ──────────────────────────────────────────────────────────────────
+  const showToast = useCallback((message: string) => {
+    toastIdRef.current += 1;
+    setToast({ id: toastIdRef.current, message });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      setToast((current) => (current?.id === toast.id ? null : current));
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // ── Производные данные ────────────────────────────────────────────────────
+  const foundByCategory = useMemo(() => {
+    const counts = emptyCategoryCounts();
+    for (const id of found) {
+      const place = PLACE_BY_ID.get(id);
+      if (place) counts[place.cat] += 1;
+    }
+    return counts;
+  }, [found]);
+
+  const groupStats = useMemo<GroupStat[]>(
+    () =>
+      GROUPS.map((group) => ({
+        id: group.id,
+        name: group.name,
+        found: CATEGORIES_BY_GROUP[group.id].reduce(
+          (sum, category) => sum + foundByCategory[category.key],
+          0,
+        ),
+        total: TOTALS_BY_GROUP[group.id],
+      })),
+    [foundByCategory],
+  );
+
+  const districtStats = useMemo(() => {
+    const stats = Object.fromEntries(
+      DISTRICTS.map((district) => [district.id, { total: 0, found: 0 }]),
+    ) as Record<DistrictId, { total: number; found: number }>;
+    for (const place of CATALOG) {
+      stats[place.district].total += 1;
+      if (found.has(place.id)) stats[place.district].found += 1;
+    }
+    return stats;
+  }, [found]);
+
+  const restrictDistrictId = selectedDistrictId !== null && onlyDistrict ? selectedDistrictId : null;
+
+  const visibleCount = useMemo(() => {
+    let count = 0;
+    for (const place of CATALOG) {
+      if (!activeCategories.has(place.cat)) continue;
+      if (restrictDistrictId && place.district !== restrictDistrictId) continue;
+      if (hideFound && found.has(place.id)) continue;
+      count += 1;
+    }
+    return count;
+  }, [activeCategories, restrictDistrictId, hideFound, found]);
+
+  const favoritePlaces = useMemo(
+    () => CATALOG.filter((place) => favorites.has(place.id)),
+    [favorites],
+  );
+
+  const selectedPlace = selectedId !== null ? PLACE_BY_ID.get(selectedId) ?? null : null;
+
+  // ── Районы ────────────────────────────────────────────────────────────────
+  const flyToDistrict = useCallback((districtId: DistrictId) => {
+    districtFocusTokenRef.current += 1;
+    setDistrictFocusRequest({ districtId, token: districtFocusTokenRef.current });
+  }, []);
+
+  const clearDistrict = useCallback(() => {
+    setSelectedDistrictId(null);
+    setOnlyDistrict(false);
+    setResetRequest((value) => value + 1);
+  }, []);
+
+  const handleToggleDistrict = useCallback(
+    (districtId: DistrictId, toggleIfSame = true) => {
+      if (toggleIfSame && selectedDistrictId === districtId) {
+        clearDistrict();
+        return;
+      }
+      setSelectedId(null);
+      setSelectedDistrictId(districtId);
+      setOnlyDistrict(false);
+      setMobilePanel(null);
+      flyToDistrict(districtId);
+    },
+    [clearDistrict, flyToDistrict, selectedDistrictId],
+  );
+
+  const handleSelectDistrictFromMap = useCallback(
+    (districtId: DistrictId) => handleToggleDistrict(districtId, false),
+    [handleToggleDistrict],
+  );
+
+  const handleToggleOnlyDistrict = useCallback(
+    (value: boolean) => {
+      if (selectedDistrictId === null) return;
+      setOnlyDistrict(value);
+    },
+    [selectedDistrictId],
+  );
+
+  // ── Действия с метками ────────────────────────────────────────────────────
+  const openPlace = useCallback(
+    (place: Place, options?: { fromMap?: boolean }) => {
+      // Если открывается метка из другого района, снимаем подсветку прежнего.
+      if (selectedDistrictId !== null && place.district !== selectedDistrictId) {
+        setSelectedDistrictId(null);
+        setOnlyDistrict(false);
+      }
+      setActiveCategories((previous) => {
+        if (previous.has(place.cat)) return previous;
+        const next = new Set(previous);
+        next.add(place.cat);
+        return next;
+      });
+      setSelectedId(place.id);
+      if (!options?.fromMap) {
+        focusTokenRef.current += 1;
+        setFocusRequest({ placeId: place.id, token: focusTokenRef.current });
+      }
+    },
+    [selectedDistrictId],
+  );
+
+  const handleSelectFromMap = useCallback(
+    (id: number) => {
+      const place = PLACE_BY_ID.get(id);
+      if (place) openPlace(place, { fromMap: true });
+    },
+    [openPlace],
+  );
+
+  const handlePickPlace = useCallback(
+    (place: Place) => {
+      setMobilePanel(null);
+      openPlace(place);
+    },
+    [openPlace],
+  );
+
+  const handleCloseCard = useCallback(() => {
+    if (selectedId === null) return;
+    setSelectedId(null);
+    if (selectedDistrictId !== null) flyToDistrict(selectedDistrictId);
+  }, [flyToDistrict, selectedDistrictId, selectedId]);
+
+  const handleToggleFound = useCallback((id: number) => {
+    setFound((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleToggleFavorite = useCallback((id: number) => {
+    setFavorites((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleCopyLink = useCallback(
+    async (place: Place) => {
+      const url = new URL(window.location.href);
+      url.hash = `p=${place.id}`;
+      const copied = await copyTextToClipboard(url.toString());
+      showToast(copied ? 'Ссылка на метку скопирована' : 'Не удалось скопировать ссылку');
+    },
+    [showToast],
+  );
+
+  const handleResetProgress = useCallback(() => {
+    setFound(new Set<number>());
+    showToast('Прогресс исследования сброшен');
+  }, [showToast]);
+
+  // ── Фильтры ───────────────────────────────────────────────────────────────
+  const toggleCategory = useCallback((key: CategoryKey) => {
+    setActiveCategories((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const toggleGroup = useCallback((groupId: GroupId, enabled: boolean) => {
+    setActiveCategories((previous) => {
+      const next = new Set(previous);
+      for (const category of CATEGORIES_BY_GROUP[groupId]) {
+        if (enabled) next.add(category.key);
+        else next.delete(category.key);
+      }
+      return next;
+    });
+  }, []);
+
+  const setAllCategories = useCallback((enabled: boolean) => {
+    setActiveCategories(enabled ? new Set<CategoryKey>(ALL_CATEGORY_KEYS) : new Set<CategoryKey>());
+  }, []);
+
+  // ── Поиск ─────────────────────────────────────────────────────────────────
+  const handleSearchClear = useCallback(() => {
+    setSearchQuery('');
+  }, []);
+
+  const focusDesktopSearch = useCallback(() => {
+    setSidebarCollapsed(false);
+    setSearchFocusToken((value) => value + 1);
+  }, []);
+
+  const focusSearch = useCallback(() => {
+    if (!isDesktop) {
+      setSearchQuery('');
+      setSidebarTab('categories');
+      setSearchFocusToken((value) => value + 1);
+      setMobilePanel('search');
+    } else {
+      focusDesktopSearch();
+    }
+  }, [focusDesktopSearch, isDesktop]);
+
+  // ── Случайная находка ─────────────────────────────────────────────────────
+  const handleRandomPlace = useCallback(() => {
+    if (activeCategories.size === 0) {
+      showToast('Включите хотя бы одну категорию в реестре — сейчас карта пуста');
+      return;
+    }
+    const candidates = CATALOG.filter(
+      (place) =>
+        activeCategories.has(place.cat) &&
+        !found.has(place.id) &&
+        (!restrictDistrictId || place.district === restrictDistrictId),
+    );
+    if (candidates.length === 0) {
+      showToast(
+        restrictDistrictId
+          ? 'В этом районе не осталось ненайденных меток в выбранных категориях'
+          : 'В выбранных категориях всё найдено. Снимите отметки или включите другие категории',
+      );
+      return;
+    }
+    const pool =
+      candidates.length > 1 && selectedId !== null
+        ? candidates.filter((place) => place.id !== selectedId)
+        : candidates;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    setMobilePanel(null);
+    openPlace(pick);
+  }, [activeCategories, found, openPlace, restrictDistrictId, selectedId, showToast]);
+
+  // ── Обзор города ──────────────────────────────────────────────────────────
+  const handleHome = useCallback(() => {
+    setSelectedId(null);
+    setSelectedDistrictId(null);
+    setOnlyDistrict(false);
+    setResetRequest((value) => value + 1);
+  }, []);
+
+  // ── Готовность карты и загрузочная занавеска ──────────────────────────────
+  const handleMapReady = useCallback(() => {
+    setMapReady(true);
+    if (curtainTimerRef.current) window.clearTimeout(curtainTimerRef.current);
+    curtainTimerRef.current = window.setTimeout(() => setCurtainGone(true), 640);
+  }, []);
+
+  const handleMapImageError = useCallback(() => {
+    setMapImageError(true);
+  }, []);
+
+  // На телефоне карточка метки или района — нижний лист поверх карты. Пока он
+  // открыт, делаем карту и нижнюю панель инертными, чтобы фокус и чтение
+  // с экрана не проваливались в перекрытые метки.
+  useEffect(() => {
+    if (isDesktop || (!selectedPlace && selectedDistrictId === null)) return;
+    const mapShell = document.querySelector<HTMLElement>('.map-shell');
+    const dock = document.querySelector<HTMLElement>('.mobile-dock');
+    mapShell?.setAttribute('inert', '');
+    dock?.setAttribute('inert', '');
+    return () => {
+      mapShell?.removeAttribute('inert');
+      dock?.removeAttribute('inert');
+    };
+  }, [isDesktop, selectedPlace, selectedDistrictId]);
+
+  // ── Deep links: #p=123 ────────────────────────────────────────────────────
+  const deepLinkHandledRef = useRef(false);
+  const initialHashRef = useRef<number | null>(
+    typeof window !== 'undefined' ? parsePlaceHash(window.location.hash) : null,
+  );
+
+  useEffect(() => {
+    if (!mapReady || deepLinkHandledRef.current) return;
+    deepLinkHandledRef.current = true;
+    const hashId = parsePlaceHash(window.location.hash);
+    if (hashId === null) return;
+    const place = PLACE_BY_ID.get(hashId);
+    if (place) {
+      openPlace(place);
+    } else {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, [mapReady, openPlace]);
+
+  useEffect(() => {
+    const current = window.location.hash;
+    if (selectedId !== null) {
+      const nextHash = `#p=${selectedId}`;
+      if (current !== nextHash) {
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}${nextHash}`,
+        );
+      }
+    } else if (parsePlaceHash(current) !== null) {
+      // Ссылку из адресной строки при первом запуске обработает эффект deep link,
+      // когда карта будет готова; не стираем её раньше времени.
+      if (!deepLinkHandledRef.current && initialHashRef.current !== null) return;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, [selectedId]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hashId = parsePlaceHash(window.location.hash);
+      if (hashId === null) {
+        if (window.location.hash === '' || window.location.hash === '#') setSelectedId(null);
+        return;
+      }
+      const place = PLACE_BY_ID.get(hashId);
+      if (place) {
+        setMobilePanel(null);
+        openPlace(place);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [openPlace]);
+
+  // ── Горячие клавиши ───────────────────────────────────────────────────────
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isTyping =
+        !!target &&
+        (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable);
+      const anyDialogOpen = !!document.querySelector('dialog[open]');
+      const mapFocused = !!target?.closest?.('.atlas-map');
+
+      if (event.key === 'Escape') {
+        if (event.defaultPrevented || anyDialogOpen) return;
+        if (selectedId !== null) handleCloseCard();
+        else if (selectedDistrictId !== null) clearDistrict();
+        return;
+      }
+      const { key, code } = event;
+      const modifier = event.ctrlKey || event.metaKey;
+
+      // Ctrl+K / Cmd+K работает и во время набора в поиске, чтобы не отдавать
+      // сочетание браузеру.
+      if (modifier && code === 'KeyK') {
+        if (anyDialogOpen) return;
+        event.preventDefault();
+        focusSearch();
+        return;
+      }
+      if (isTyping || anyDialogOpen) return;
+      if (modifier || event.altKey) return;
+
+      if (code === 'Slash' && !event.shiftKey) {
+        event.preventDefault();
+        focusSearch();
+        return;
+      }
+      if (key === '?' || (code === 'Slash' && event.shiftKey)) {
+        event.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
+      if (code === 'KeyR') {
+        event.preventDefault();
+        handleRandomPlace();
+        return;
+      }
+      if (key === '0' || code === 'Numpad0' || key === 'Home') {
+        event.preventDefault();
+        handleHome();
+        return;
+      }
+      if (key === '+' || key === '=' || code === 'NumpadAdd') {
+        if (mapFocused) return;
+        event.preventDefault();
+        mapApiRef.current?.zoomIn();
+        return;
+      }
+      if (key === '-' || key === '_' || code === 'NumpadSubtract') {
+        if (mapFocused) return;
+        event.preventDefault();
+        mapApiRef.current?.zoomOut();
+        return;
+      }
+      if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
+        if (mapFocused) return;
+        event.preventDefault();
+        const step = 220;
+        if (key === 'ArrowLeft') mapApiRef.current?.panBy(-step, 0);
+        else if (key === 'ArrowRight') mapApiRef.current?.panBy(step, 0);
+        else if (key === 'ArrowUp') mapApiRef.current?.panBy(0, -step);
+        else mapApiRef.current?.panBy(0, step);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    clearDistrict,
+    focusSearch,
+    handleCloseCard,
+    handleHome,
+    handleRandomPlace,
+    selectedDistrictId,
+    selectedId,
+  ]);
+
+  // ── Мобильные панели ──────────────────────────────────────────────────────
+  const openMobilePanel = useCallback((panel: Exclude<MobilePanel, null>) => {
+    setSearchQuery('');
+    setSidebarTab(
+      panel === 'favorites' ? 'favorites' : panel === 'districts' ? 'districts' : 'categories',
+    );
+    if (panel === 'search') setSearchFocusToken((value) => value + 1);
+    setMobilePanel(panel);
+  }, []);
+
+  const handleCloseMobilePanel = useCallback(() => {
+    setMobilePanel(null);
+  }, []);
+
+  const handleTabChange = useCallback((tab: SidebarTab) => {
+    setSidebarTab(tab);
+  }, []);
+
+  // ── Пропсы реестра (общие для десктопной панели и мобильного листа) ───────
+  const sidebarProps: SidebarContentProps = {
+    variant: isDesktop ? 'desktop' : 'sheet',
+    searchQuery,
+    onSearchChange: setSearchQuery,
+    onSearchClear: handleSearchClear,
+    searchFocusToken,
+    searchResults,
+    searchLimit,
+    onLoadMore: () => setSearchLimit((limit) => limit + SEARCH_STEP),
+    tab: sidebarTab,
+    onTabChange: handleTabChange,
+    activeCategories,
+    categoryCounts: CATEGORY_COUNTS,
+    foundByCategory,
+    found,
+    favorites,
+    favoritePlaces,
+    selectedId,
+    hideFound,
+    onHideFoundChange: setHideFound,
+    onToggleCategory: toggleCategory,
+    onToggleGroup: toggleGroup,
+    onSetAllCategories: setAllCategories,
+    onPickPlace: handlePickPlace,
+    onRemoveFavorite: handleToggleFavorite,
+    visibleCount,
+    totalCount: TOTAL_PLACES,
+    districtStats,
+    selectedDistrictId,
+    onlyDistrict: onlyDistrict && selectedDistrictId !== null,
+    onSelectDistrict: handleToggleDistrict,
+    onClearDistrict: clearDistrict,
+    onToggleOnlyDistrict: handleToggleOnlyDistrict,
+    onCollapse: () => setSidebarCollapsed(true),
+    onCloseSheet: handleCloseMobilePanel,
+  };
+
+  const showDistricts = sidebarTab === 'districts' || selectedDistrictId !== null;
+
+  return (
+    <div className="app">
+      <TopBar
+        foundCount={found.size}
+        totalCount={TOTAL_PLACES}
+        groupStats={groupStats}
+        visibleCount={visibleCount}
+        activeCategoriesCount={activeCategories.size}
+        onResetProgress={handleResetProgress}
+        onOpenHelp={() => setHelpOpen(true)}
+        onHome={handleHome}
+      />
+
+      <main className="workspace" aria-busy={!mapReady}>
+        <h1 className="sr-only">
+          Атлас Сильвернии — интерактивная карта города из игры Silver Palace
+        </h1>
+        <MapView
+          places={CATALOG}
+          placeById={PLACE_BY_ID}
+          activeCategories={activeCategories}
+          found={found}
+          hideFound={hideFound}
+          selectedId={selectedId}
+          focusRequest={focusRequest}
+          resetRequest={resetRequest}
+          selectedDistrictId={selectedDistrictId}
+          districtFocusRequest={districtFocusRequest}
+          showDistricts={showDistricts}
+          restrictDistrictId={restrictDistrictId}
+          sidebarOpen={isDesktop && !sidebarCollapsed}
+          detailOpen={selectedPlace !== null || selectedDistrictId !== null}
+          apiRef={mapApiRef}
+          onSelectPlace={handleSelectFromMap}
+          onSelectDistrict={handleSelectDistrictFromMap}
+          onBackgroundClick={handleCloseCard}
+          onRandomPlace={handleRandomPlace}
+          onReady={handleMapReady}
+          onImageError={handleMapImageError}
+        />
+
+        {isDesktop && !sidebarCollapsed && (
+          <aside className="sidebar-dock" aria-label="Реестр меток">
+            <SidebarContent {...sidebarProps} variant="desktop" />
+          </aside>
+        )}
+
+        {isDesktop && sidebarCollapsed && (
+          <button
+            type="button"
+            className="sidebar-reopen"
+            onClick={() => setSidebarCollapsed(false)}
+            aria-label="Развернуть реестр меток"
+            title="Развернуть реестр"
+          >
+            <PanelLeftOpen size={18} aria-hidden="true" />
+            <span>Реестр меток</span>
+            <span className="sidebar-reopen__count">{formatCount(visibleCount)}</span>
+          </button>
+        )}
+
+        {mapImageError && (
+          <div className="map-error" role="alert">
+            <span>Не удалось загрузить подложку карты. Проверьте соединение и обновите страницу.</span>
+            <button type="button" className="secondary-button" onClick={() => window.location.reload()}>
+              <RefreshCw size={15} aria-hidden="true" />
+              Обновить
+            </button>
+          </div>
+        )}
+
+        {selectedPlace && (
+          <DetailCard
+            place={selectedPlace}
+            categoryTotal={CATEGORY_COUNTS[selectedPlace.cat]}
+            isFound={found.has(selectedPlace.id)}
+            isFavorite={favorites.has(selectedPlace.id)}
+            onClose={handleCloseCard}
+            onToggleFound={() => handleToggleFound(selectedPlace.id)}
+            onToggleFavorite={() => handleToggleFavorite(selectedPlace.id)}
+            onCopyLink={() => {
+              void handleCopyLink(selectedPlace);
+            }}
+          />
+        )}
+
+        {selectedDistrictId && !selectedPlace && (
+          <DistrictCard
+            districtId={selectedDistrictId}
+            total={districtStats[selectedDistrictId].total}
+            foundCount={districtStats[selectedDistrictId].found}
+            onlyDistrict={onlyDistrict}
+            onToggleOnlyDistrict={handleToggleOnlyDistrict}
+            onClose={clearDistrict}
+          />
+        )}
+
+        {!isDesktop && (
+          <MobileDock
+            panel={mobilePanel}
+            onOpenPanel={openMobilePanel}
+            onClosePanel={handleCloseMobilePanel}
+            sidebar={sidebarProps}
+            favoritesCount={favorites.size}
+            districtSelected={selectedDistrictId !== null}
+          />
+        )}
+      </main>
+
+      <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      {!curtainGone && <LoadingCurtain leaving={mapReady} />}
+
+      <div
+        className={`toast ${toast ? 'is-visible' : ''}`}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {toast?.message ?? ''}
+      </div>
+    </div>
+  );
+}
+
+function LoadingCurtain({ leaving }: { leaving: boolean }) {
+  return (
+    <div
+      className={`loading-curtain ${leaving ? 'is-leaving' : ''}`}
+      role="status"
+      aria-live="polite"
+      aria-hidden={leaving || undefined}
+    >
+      <img
+        className="loading-curtain__backdrop"
+        src={assetUrl('map/silvernia-blur.webp')}
+        alt=""
+        aria-hidden="true"
+      />
+      <div className="loading-curtain__inner">
+        <SilverPalaceCrest size={92} className="loading-curtain__emblem" />
+        <p className="loading-curtain__game">Silver Palace</p>
+        <p className="loading-curtain__title">Атлас Сильвернии</p>
+        <p className="loading-curtain__text">Разворачиваем карту города…</p>
+        <span className="loading-curtain__bar" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
