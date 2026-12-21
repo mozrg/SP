@@ -82,13 +82,13 @@ describe('районы Сильвернии', () => {
     expect(ALL_DISTRICT_IDS).toContain(id);
   });
 
-  it('каждая из 1460 меток получает существующий район, и все районы обитаемы', () => {
+  it('каждая из 1451 меток получает существующий район, и все районы обитаемы', () => {
     const counts = Object.fromEntries(ALL_DISTRICT_IDS.map((id) => [id, 0])) as Record<string, number>;
     for (const place of catalog) {
       expect(ALL_DISTRICT_IDS).toContain(place.district);
       counts[place.district] += 1;
     }
-    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(1460);
+    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(1451);
     for (const id of ALL_DISTRICT_IDS) {
       expect(counts[id], `район ${id}`).toBeGreaterThan(0);
     }

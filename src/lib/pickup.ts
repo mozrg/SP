@@ -1,5 +1,11 @@
 import type { Place } from './atlas';
 
+// Один объект, взятый из двух источников каталога (дополнения имеют ID от 50e12).
+export function isTwin(a: Place, b: Place) {
+  return a.id < 100e12 && b.id < 100e12 && a.cat === b.cat && (a.id >= 50e12) !== (b.id >= 50e12) &&
+    Math.hypot((a.fx - b.fx) * 6144, (a.fy - b.fy) * 4096) <= 8;
+}
+
 // Full-size map pixels. Keep previously found candidates in the comparison:
 // repeated notifications must never advance to the next nearby object.
 export function matchPickup(places: readonly Place[], category: string, x: number, y: number) {
@@ -7,8 +13,11 @@ export function matchPickup(places: readonly Place[], category: string, x: numbe
   let best: Place | null = null;
   let distance = Infinity;
   let second = Infinity;
+  const candidates: [Place, number][] = [];
   for (const place of places) {
-    if (category === 'puzzle-reward') {
+    if (category === 'cache') {
+      if (place.cat !== 'chest' || place.rawName !== 'Тайник на крыше') continue;
+    } else if (category === 'puzzle-reward') {
       if (place.cat !== 'puzzle') continue;
     } else if (category === 'chest') {
       // Chests unlocked by a puzzle have one shared marker on the map.
@@ -17,11 +26,14 @@ export function matchPickup(places: readonly Place[], category: string, x: numbe
       if (place.category.group === 'city' && place.cat !== 'observation') continue;
     } else if (place.cat !== category) continue;
     const d = Math.hypot(place.fx * 6144 - x, place.fy * 4096 - y);
+    candidates.push([place, d]);
     if (d < distance) {
-      second = distance;
       distance = d;
       best = place;
-    } else if (d < second) second = d;
+    }
+  }
+  for (const [place, d] of candidates) {
+    if (best && place !== best && !isTwin(best, place) && d < second) second = d;
   }
   const limit = category === 'puzzle-reward' ? 45 : category === 'interact' ? 11 : 18;
   return distance <= limit && second - distance >= (distance <= 3 ? 3 : 5) ? best : null;

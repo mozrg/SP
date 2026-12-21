@@ -1,3 +1,4 @@
+import aliases from '../data/aliases.json';
 import { DEFAULT_ACTIVE_KEYS, type CategoryKey } from '../data/categories';
 import { sanitizeCategories, sanitizeIds } from './atlas';
 
@@ -55,16 +56,23 @@ export function loadSnapshot(validIds: ReadonlySet<number>, storage?: Storage): 
   if (!parsed || typeof parsed !== 'object') return fallback;
   const data = parsed as Record<string, unknown>;
   const active = sanitizeCategories(data.active);
+  const migrate = (ids: unknown) => sanitizeIds(Array.isArray(ids)
+    ? ids.map(id => typeof id === 'number' ? (aliases as Record<number, number>)[id] ?? id : id)
+    : [], validIds);
 
   return {
-    found: new Set(sanitizeIds(data.found, validIds)),
-    favorites: new Set(sanitizeIds(data.favorites, validIds)),
+    found: new Set(migrate(data.found)),
+    favorites: new Set(migrate(data.favorites)),
     active: new Set(active ?? fallback.active),
     hideFound: data.hideFound === true,
   };
 }
 
-export function saveSnapshot(snapshot: PersistedSnapshot, storage?: Storage): boolean {
+export function saveSnapshot(
+  snapshot: PersistedSnapshot,
+  storage?: Storage,
+  validIds?: ReadonlySet<number>,
+): boolean {
   let store = storage;
   if (!store) {
     try {
@@ -84,6 +92,21 @@ export function saveSnapshot(snapshot: PersistedSnapshot, storage?: Storage): bo
   };
 
   try {
+    const old = store.getItem(STORAGE_KEY);
+    if (old && validIds) {
+      try {
+        // Метки, которых нет в текущем каталоге, не удаляем: они вернутся после обновления.
+        const previous = JSON.parse(old);
+        for (const field of ['found', 'favorites'] as const) {
+          const hidden = (Array.isArray(previous?.[field]) ? previous[field] : [])
+            .filter((id: unknown): id is number => Number.isSafeInteger(id) && !validIds.has(id as number) && !Object.hasOwn(aliases, String(id)));
+          data[field] = [...new Set([...data[field], ...hidden])];
+        }
+      } catch {
+        // Повреждённую запись сохраняем в копию перед перезаписью.
+        store.setItem(STORAGE_KEY + ':backup', old);
+      }
+    }
     store.setItem(STORAGE_KEY, JSON.stringify(data));
     return true;
   } catch {

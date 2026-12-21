@@ -115,8 +115,8 @@ export default function App() {
 
   // ── Сохранение прогресса ──────────────────────────────────────────────────
   useEffect(() => {
-    saveSnapshot({ found, favorites, active: activeCategories, hideFound });
-  }, [found, favorites, activeCategories, hideFound]);
+    saveSnapshot({ found, favorites, active: activeCategories, hideFound }, undefined, VALID_IDS);
+  }, [found, favorites, activeCategories, hideFound, VALID_IDS]);
 
   useEffect(() => {
     setSearchLimit(SEARCH_STEP);
@@ -238,7 +238,10 @@ export default function App() {
         }
       }
       if (!place || found.has(place.id)) {
-        bridge.postMessage(place ? 'status:Уже найдено · #' + place.id : 'status:Нет однозначной точки рядом');
+        if (place) return;
+        bridge.postMessage(category === 'interact'
+          ? `status:Действие без отметки (${x}, ${y})`
+          : `status:Нет однозначной точки рядом · ${category} (${x}, ${y})`);
         return;
       }
       const id = place.id;
@@ -290,6 +293,16 @@ export default function App() {
     },
     [selectedDistrictId],
   );
+
+  useEffect(() => {
+    const resume = () => {
+      setSelectedId(null);
+      setSelectedDistrictId(null);
+      setOnlyDistrict(false);
+    };
+    window.addEventListener('atlas-follow', resume);
+    return () => window.removeEventListener('atlas-follow', resume);
+  }, []);
 
   // ── Действия с метками ────────────────────────────────────────────────────
   const openPlace = useCallback(
@@ -788,6 +801,7 @@ export default function App() {
       </main>
 
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+
 
       {!curtainGone && <LoadingCurtain leaving={mapReady} />}
 

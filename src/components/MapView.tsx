@@ -163,6 +163,16 @@ function ensureMarkerPalette(): void {
 
 const overlay = location.hostname === 'silvernia.invalid';
 
+// Пока камера следует за игроком, случайный клик или перетаскивание ничего не делают.
+// Разблокировка — только кнопкой с прицелом.
+function lockMap(map: L.Map, locked: boolean) {
+  for (const handler of [map.dragging, map.scrollWheelZoom, map.keyboard, map.doubleClickZoom, map.boxZoom, map.touchZoom]) {
+    if (locked) handler?.disable();
+    else handler?.enable();
+  }
+  map.options.scrollWheelZoom = locked ? 'center' : true;
+}
+
 export function MapView({
   places,
   placeById,
@@ -207,6 +217,8 @@ export function MapView({
   const playerRef = useRef<L.LatLng | null>(null);
   const follow = useCallback((enabled: boolean) => {
     followRef.current = enabled;
+    if (overlay && mapRef.current) lockMap(mapRef.current, enabled);
+    if (overlay && enabled) window.dispatchEvent(new Event('atlas-follow'));
     setFollowing(enabled);
     const map = mapRef.current;
     if (enabled && map && playerRef.current)
@@ -505,6 +517,7 @@ export function MapView({
     });
 
     mapRef.current = map;
+    if (overlay) lockMap(map, followRef.current);
     const createPane = (name: string, zIndex: number) => {
       const pane = map.createPane(name);
       pane.style.zIndex = String(zIndex);
@@ -541,7 +554,7 @@ export function MapView({
       player.setLatLng(next).addTo(map);
       if (followRef.current && selectedRef.current === null && !selectedDistrictRef.current) {
         const distance = map.project(map.getCenter()).distanceTo(map.project(next));
-        if (first || distance > 180) map.setView(next, first ? 2 : map.getZoom(), { animate: false });
+        if (first || distance > 180 || map.getZoom() < 1.5) map.setView(next, first ? 2 : Math.max(1.5, map.getZoom()), { animate: false });
         else if (distance > 1.3) map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
       }
       window.clearTimeout(positionTimeout);
@@ -646,7 +659,7 @@ export function MapView({
           bubblingMouseEvents: false,
         } as L.PolylineOptions,
       );
-      polygon.on('click', () => callbacksRef.current.onSelectDistrict(district.id));
+      polygon.on('click', () => { if (!(overlay && followRef.current)) callbacksRef.current.onSelectDistrict(district.id); });
       polygon.addTo(districtGroup);
       districtPolygons.set(district.id, polygon);
 
@@ -664,7 +677,7 @@ export function MapView({
         riseOnHover: true,
         bubblingMouseEvents: false,
       });
-      label.on('click', () => callbacksRef.current.onSelectDistrict(district.id));
+      label.on('click', () => { if (!(overlay && followRef.current)) callbacksRef.current.onSelectDistrict(district.id); });
       label.on('add', () => {
         const element = label.getElement();
         if (!element) return;
@@ -720,7 +733,7 @@ export function MapView({
       emitView();
     };
     const handleMapClick = () => {
-      callbacksRef.current.onBackgroundClick();
+      if (!(overlay && followRef.current)) callbacksRef.current.onBackgroundClick();
     };
     // Leaflet игнорирует нажатие мыши, пока на панели висит класс leaflet-zoom-anim
     // (анимация зума ~0.16 с), и отбрасывает новые колесики, пришедшие во время
@@ -817,7 +830,7 @@ export function MapView({
         });
       }
 
-      marker.on('click', () => callbacksRef.current.onSelectPlace(place.id));
+      marker.on('click', () => { if (!(overlay && followRef.current)) callbacksRef.current.onSelectPlace(place.id); });
       marker.on('add', () => syncMarkerOnAdd(marker));
       return marker;
     };
@@ -996,6 +1009,7 @@ export function MapView({
     else map.zoomIn(0.5);
   };
   const handleZoomOut = () => {
+    if (followRef.current && (mapRef.current?.getZoom() ?? 0) <= 1.5) return;
     const map = mapRef.current;
     if (!map) return;
 
@@ -1015,6 +1029,7 @@ export function MapView({
       zoomOut: handleZoomOut,
       home: handleHome,
       panBy: (dx, dy) => {
+        if (followRef.current) return;
         follow(false);
         const map = mapRef.current;
         if (!map) return;
@@ -1098,7 +1113,7 @@ export function MapView({
           type="button"
           className="map-control"
           onClick={handleZoomOut}
-          disabled={view.zoom <= MIN_ZOOM + 0.01}
+          disabled={view.zoom <= (following ? 1.5 : MIN_ZOOM) + 0.01}
           aria-label="Отдалить карту"
           data-tip="Отдалить · −"
         >

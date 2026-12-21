@@ -11,6 +11,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 
 class Overlay : Form {
+    protected override bool ShowWithoutActivation => true;
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mods,Keys key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -43,12 +44,15 @@ class Overlay : Form {
         switch(command) {
             case "ready":
                 ready = true;
+                if(args.Contains("--installed")) Updater.Ready();
+                Send("version",typeof(Overlay).Assembly.GetName().Version.ToString(3));
                 Send("state",Status);
                 Send("history",string.Join("\n",events.Reverse()));
                 break;
             case "auto":
                 automatic = !automatic;
                 generation++;
+                searchMini = null;
                 interaction.Reset();
                 timer.Enabled = automatic;
                 Status = automatic ? (inGame ? "Игра подключена" : "Ожидание игры") : "Пауза";
@@ -71,11 +75,13 @@ class Overlay : Form {
     readonly Dictionary<string,long> notices = new Dictionary<string,long>();
     LootReader reader;
     bool reading, identifying;
+    long searchUntil;
+    byte[] searchMini;
     long nextPosition, nextText, nextReward, lastChest = -10000;
     readonly string[] args = Environment.GetCommandLineArgs();
 
     void Report(string message) {
-
+        if(events.Count>0 && events.Last().EndsWith("   "+message,StringComparison.Ordinal)) return;
         events.Enqueue(DateTime.Now.ToString("HH:mm:ss") + "   " + message);
         if(events.Count > 20) events.Dequeue();
         Send("history",string.Join("\n",events.Reverse()));
@@ -86,7 +92,34 @@ class Overlay : Form {
     [STAThread] static void Main(string[] args) {
         SetProcessDPIAware();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new Overlay(Array.IndexOf(args,"--test") >= 0));
+        bool test = Array.IndexOf(args,"--test") >= 0;
+        if(args.Length==2 && args[0]=="--test-update") {
+            try { Updater.Test(args[1]); }
+            catch(Exception e) { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"update-test.log"),e.ToString()); Environment.ExitCode=4; }
+            return;
+        }
+        if(test) { Application.Run(new Overlay(true)); return; }
+        using var show = new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,"SilverniaAtlas.Show");
+        using var single = new System.Threading.Mutex(false,"SilverniaAtlas");
+        bool acquired;
+        try { acquired = single.WaitOne(0); }
+        catch(System.Threading.AbandonedMutexException) { acquired = true; }
+        if(!acquired) {
+            if(!args.Contains("--installed") || !single.WaitOne(4000)) { show.Set(); return; }
+        }
+        try {
+            if(args.Length==0 && Updater.Launch()) return;
+            using var window = new Overlay(false);
+            using var wake = new Timer { Interval=350 };
+            wake.Tick += (_,e) => {
+                if(!show.WaitOne(0)) return;
+                window.Show();
+                window.WindowState = FormWindowState.Normal;
+                window.Activate();
+            };
+            wake.Start();
+            Application.Run(window);
+        } finally { single.ReleaseMutex(); }
     }
 
     Overlay(bool test) {
@@ -142,7 +175,8 @@ class Overlay : Form {
                     var check = new Timer { Interval = 500 };
                     int attempts = 0;
                     check.Tick += async (_,a) => {
-                        string expected = args.Length == 6 ? "[310006,51000011131803]" :
+                        string expected = args.Contains("--video") ? "[51000011261502,52000000000001]" :
+                            args.Length == 6 ? "[310006,51000011131803]" :
                             args.Length >= 4 ? "[800107044]" : "[40000,102041,50000000105051]";
                         var result = await core.ExecuteScriptAsync(expected+@".every(id=>JSON.parse(localStorage.getItem('silvernia-atlas:v2'))?.found.includes(id))
                             && !document.querySelector('.sp-cluster-icon')
@@ -166,6 +200,8 @@ class Overlay : Form {
                         if(!RegisterHotKey(Handle,++id,0x4006,key))
                             Report("Сочетание Ctrl+Shift+"+key+" занято");
                 }
+                if(!test && (args.Length == 1 || args.Contains("--installed")))
+                    _ = Updater.Check(message => { if(!IsDisposed) Report(message); });
                 core.Navigate("https://silvernia.invalid/index.html");
 
             } catch(Exception ex) {
@@ -224,6 +260,8 @@ class Overlay : Form {
         GetWindowThreadProcessId(window,out uint pid);
         if(lastWindow != window || lastPid != pid) {
             interaction.Reset();
+            searchMini = null;
+            generation++;
             lastWindow = window;
             lastPid = pid;
             inGame = false;
@@ -238,6 +276,23 @@ class Overlay : Form {
         return inGame;
     }
 
+    Rectangle previousGame;
+    void AlignOverlay(Rectangle game) {
+        if(game.IsEmpty || previousGame==game || WindowState!=FormWindowState.Normal) return;
+        previousGame = game;
+        // Keep the entire reward column visible even on smaller displays.
+        var feed = Feed(game);
+        var area = Screen.FromRectangle(game).WorkingArea;
+        int right = Math.Min(game.Right,area.Right)-12;
+        int top = Math.Max(game.Top,area.Top)+5;
+        var rect = new Rectangle(right-Width,top,Width,Height);
+        if(rect.IntersectsWith(feed)) rect.X = feed.Left-Width-10;
+        if(rect.IntersectsWith(Mini(game)) || rect.IntersectsWith(Hint(game)))
+            rect.Location = new Point(right-Width,Math.Min(game.Bottom,area.Bottom)-Height-6);
+        if(area.Contains(rect) && !rect.IntersectsWith(Mini(game)) && !rect.IntersectsWith(Hint(game)))
+            Location = rect.Location;
+    }
+
     void Scan() {
         try {
             var window = GetForegroundWindow();
@@ -249,6 +304,7 @@ class Overlay : Form {
             if(now < nextFrame && !edge) return;
             nextFrame = now+65;
             var bounds = GameBounds(window);
+            AlignOverlay(bounds);
             var hint = Hint(bounds);
             var map = Mini(bounds);
             if(bounds.IsEmpty || !bounds.Contains(hint) ||
@@ -265,17 +321,27 @@ class Overlay : Form {
             if(GetForegroundWindow() != window) { interaction.Reset(); return; }
             var completed = interaction.Observe(prompt,mini,now);
             if(prompt == "chest") lastChest = now;
+            if(prompt == "search") { searchMini = mini; searchUntil = now+2700; }
             if(completed != null) ProcessAction(completed);
             if(now >= nextReward) {
                 nextReward = now+220;
-                var reward = DetectReward(bounds,CaptureScreen,now-lastChest>3500);
+                if(searchMini != null && now > searchUntil) searchMini = null;
+                if(searchMini != null && prompt == null && bounds.Contains(Feed(bounds))) {
+                    using var feed = CaptureScreen(Feed(bounds));
+                    if(Prompt.SearchLoot(feed) && GetForegroundWindow()==window) {
+                        Notice("cache",searchMini,now);
+                        searchMini = null;
+                    }
+                }
+                var reward = DetectReward(bounds,CaptureScreen,now-lastChest>4800);
                 if(reward != null && GetForegroundWindow()==window) Notice(reward,mini,now);
             }
             if(prompt == "interact" && reader?.Available == true && !identifying && now >= nextIdentify) {
                 nextIdentify = now+450;
                 Identify(frame,window);
             }
-            if(prompt != null) Status = prompt == "chest" ? "Сундук рядом" : "Действие рядом";
+            if(prompt != null) Status = prompt == "chest" ? "Сундук рядом" :
+                prompt == "dialog" ? "Диалог рядом" : prompt == "search" ? "Тайник рядом" : "Действие рядом";
             else if(Status.EndsWith("рядом")) Status = "Игра подключена";
             if(now >= nextPosition && pending == 0) {
                 nextPosition = now+145;
@@ -286,8 +352,9 @@ class Overlay : Form {
                 CheckLoot(window,bounds,mini,now);
             }
         } catch(Exception ex) {
-            automatic = timer.Enabled = false;
-            Status = "Ошибка захвата · "+ex.GetBaseException().Message;
+            interaction.Reset();
+            nextFrame = clock.ElapsedMilliseconds + 2000;
+            Status = "Ошибка захвата · повтор · "+ex.GetBaseException().Message;
         }
     }
 
@@ -301,7 +368,9 @@ class Overlay : Form {
         if(!allowPuzzle) return null;
         using var receipt = capture(HudRegion(bounds,895,575,130,54));
         using var rep = capture(HudRegion(bounds,862,166,184,60));
-        return Prompt.PuzzleReward(receipt,rep) ? "puzzle-reward" : null;
+        if(Prompt.PuzzleReward(receipt,rep)) return "puzzle-reward";
+        using var objective = capture(HudRegion(bounds,35,227,235,66));
+        return Prompt.StreetReward(receipt,items,objective) ? "puzzle-reward" : null;
     }
 
     void Notice(string category,byte[] mini,long now) {
@@ -313,13 +382,14 @@ class Overlay : Form {
     long nextIdentify;
     async void Identify(Bitmap hint, IntPtr window) {
         identifying = true;
+        int sequence = interaction.Sequence;
         int version = generation;
         try {
             using var enlarged = new Bitmap(hint,568,420);
             var lines = await reader.Read(enlarged);
             if(IsDisposed || generation != version || GetForegroundWindow()!=window) return;
             var categories = lines.Select(LootReader.Category).Where(x => x!=null).Distinct().ToArray();
-            if(categories.Length == 1) interaction.Identify(categories[0]);
+            if(categories.Length == 1) interaction.Identify(categories[0],sequence);
         } catch { nextIdentify = clock.ElapsedMilliseconds + 5000; }
         finally { identifying = false; }
     }
@@ -342,11 +412,12 @@ class Overlay : Form {
             }
         } catch(Exception ex) {
             if(!IsDisposed) Report("Ошибка чтения награды · "+ex.GetBaseException().Message);
-            nextText = clock.ElapsedMilliseconds + 5000;
+            nextText = clock.ElapsedMilliseconds + 1000;
         } finally { reading = false; }
     }
 
     void ProcessAction(Interaction.Action action) {
+        if(action.Key == "search") return; // A matching currency receipt confirms the cache.
         Locate(action.Key,action.Before,action.Pressed ? null : action.After);
     }
 
@@ -354,6 +425,33 @@ class Overlay : Form {
     // use actual screenshots, without fabricating a key press.
     async void Replay(bool test) {
         try {
+            if(test && args.Contains("--video")) {
+                foreach(var (time,expected) in new[] {
+                    ("75.5","chest"), ("121","chest"), ("123","interact"), ("160.5","dialog"),
+                    ("172.5","chest"), ("176.5","dialog"), ("292.5","dialog"), ("313.5","dialog"),
+                    ("394","safe"), ("428","search"), ("447.5","chest") }) {
+                    using var frame = new Bitmap(Path.Combine(args[3],"v"+time+".png"));
+                    using var hint = frame.Clone(Hint(new Rectangle(Point.Empty,frame.Size)),frame.PixelFormat);
+                    var actual = Prompt.Read(hint);
+                    if(actual != expected) throw new InvalidDataException(time+" expected "+expected+" got "+actual);
+                }
+                foreach(var time in new[]{"100.5","315","362.5","550","565","428"}) {
+                    using var frame = new Bitmap(Path.Combine(args[3],"v"+time+".png"));
+                    var bounds = new Rectangle(Point.Empty,frame.Size);
+                    string reward = DetectReward(bounds,r => frame.Clone(r,frame.PixelFormat),true);
+                    var expected = time=="315" ? "puzzle-reward" : time=="428" || time=="565" ? null : "lost-package";
+                    if(reward != expected) throw new InvalidDataException(time+" reward "+reward);
+                    using var crop = frame.Clone(Mini(bounds),frame.PixelFormat);
+                    if(time=="315") Locate(reward,Encode(crop));
+                    if(time=="428") {
+                        using var receipt = new Bitmap(Path.Combine(args[3],"v429.5.png"));
+                        using var feed = receipt.Clone(Feed(bounds),receipt.PixelFormat);
+                        if(!Prompt.SearchLoot(feed)) throw new InvalidDataException("Нет награды за обыск");
+                        Locate("cache",Encode(crop));
+                    }
+                }
+                return;
+            }
             if(args.Length == 6) {
                 // In the third and fourth frames only the old journal and an
                 // unopened object are visible. Neither is a new reward.
@@ -419,7 +517,7 @@ class Overlay : Form {
                 Locate(category,Locator.TestFrame(4267,1174));
         } catch(Exception ex) {
             Report(ex.GetBaseException().Message);
-            if(test) { Environment.ExitCode = 3; Close(); }
+            if(test) { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"replay.log"),ex.Message); Environment.ExitCode = 3; Close(); }
         }
     }
 
@@ -428,6 +526,10 @@ class Overlay : Form {
         image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
         return stream.ToArray();
     }
+
+    OpenCvSharp.Point? lastPosition, candidate;
+    static double Distance(OpenCvSharp.Point a,OpenCvSharp.Point b) =>
+        Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2));
 
     async void Locate(string key,byte[] bytes,byte[] after = null) {
         if(pending >= 6) { Report("Очередь распознавания заполнена"); return; }
@@ -438,11 +540,19 @@ class Overlay : Form {
             OpenCvSharp.Point? position, end = null;
             try {
                 if(IsDisposed || generation != version) return;
-                position = await Task.Run(() => Locator.Locate(bytes));
+                position = await Task.Run(() => Locator.Locate(bytes,key==null));
                 if(after != null) end = await Task.Run(() => Locator.Locate(after));
             } finally { locator.Release(); }
             if(IsDisposed || generation != version) return;
             if(key == null) {
+                // Одиночный скачок считаем ошибкой, пока следующий кадр его не подтвердит.
+                if(position.HasValue) {
+                    var p = position.Value;
+                    bool jump = lastPosition.HasValue && Distance(p,lastPosition.Value) > 150;
+                    if(jump && !(candidate.HasValue && Distance(p,candidate.Value) < 40)) { candidate = p; return; }
+                    lastPosition = p;
+                    candidate = null;
+                }
                 if(inGame && !Status.EndsWith("рядом"))
                     Status = position.HasValue ? "Позиция определена" : "Не видно мини-карту";
                 if(position.HasValue) web.CoreWebView2.PostWebMessageAsString($"position:map:{position.Value.X}:{position.Value.Y}");
@@ -450,7 +560,7 @@ class Overlay : Form {
             }
             if(!position.HasValue) { Report("Сбор пропущен · не распознана мини-карта"); return; }
             var pt = position.Value;
-            if(after != null && (!end.HasValue || Math.Pow(pt.X-end.Value.X,2)+Math.Pow(pt.Y-end.Value.Y,2)>25)) {
+            if(after != null && (!end.HasValue || Math.Pow(pt.X-end.Value.X,2)+Math.Pow(pt.Y-end.Value.Y,2)>100)) {
                 Report("Нет подтверждения · изменилось положение");
                 return;
             }

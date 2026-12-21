@@ -64,5 +64,21 @@ for (const [kind, x, y, code] of supplemental) {
   if (puzzle) row.push(types[kind]);
   places.push(row);
 }
+// Collapse cross-source duplicates only after assigning the original stable IDs.
+const aliases = {};
+for (const row of places.slice()) {
+  const [id, cat, x, y, name] = row;
+  if (id < 50e12) continue;
+  const matches = places.filter(([old, type, fx, fy]) => old < 50e12 && cat === type &&
+    Math.hypot((fx-x)*6144, (fy-y)*4096) <= 8);
+  if (matches.length !== 1) continue;
+  const original = matches[0];
+  if (name) original[4] = name;
+  aliases[id] = original[0];
+  places.splice(places.indexOf(row), 1);
+}
+// Roof cache observed with the search prompt and a separate currency receipt.
+places.push([52000000000001, 0, 2275/6144, 2630/4096, 'Тайник на крыше']);
+fs.writeFileSync(new URL('../src/data/aliases.json', import.meta.url), JSON.stringify(aliases));
 fs.writeFileSync(new URL('../src/data/places.json', import.meta.url), JSON.stringify(places));
 console.log(places.length, 'меток, сохранено ID', places.filter(([id]) => id < 1e12).length);

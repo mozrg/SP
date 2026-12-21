@@ -59,3 +59,17 @@ test('matches both packages, the lamp puzzle and the safe from the supplied fram
   expect(merged).toHaveLength(rows.length);
   expect(matchPickup(buildCatalog(merged), 'chest', 3619, 2077)?.id).toBe(saved[0]);
 });
+
+test('treats the same object from two sources as one candidate', () => {
+  const at = (id: number, x: number) =>
+    ({ id, cat: 'chest', fx: x / 6144, fy: 0.5, category: { group: 'collectibles' } }) as never;
+  expect(matchPickup([at(1, 1000), at(51e12, 1001)], 'chest', 1000, 2048)).not.toBeNull();
+  expect(matchPickup([at(1, 1000), at(2, 1001)], 'chest', 1000, 2048)).toBeNull();
+});
+test('matches rewards separately from adjacent interactions in the recording', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  expect(matchPickup(places, 'puzzle-reward', 2152, 2481)?.rawName).toBe('Уличная сцена');
+  expect(matchPickup(places, 'cache', 2275, 2630)?.id).toBe(52000000000001);
+  expect(matchPickup(places, 'cache', 2250, 2620)).toBeNull();
+  expect(matchPickup(places, 'puzzle-reward', 2066, 2610)?.id).toBe(800111033);
+});

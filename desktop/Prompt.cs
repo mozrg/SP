@@ -20,6 +20,14 @@ static class Prompt {
     static readonly Mat banner = Strokes(85,21,"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/+AAAAH/6AAAADz+AAAA///AAAABwHAAAH/P8AAAAA4DgAB/8AAAAAAAcBwAf/+AAAAAAAOAwf/////w888fHAcf////95veeZzgO///HzMZzmGcdwH///x7GM/zDMO8D//n4djucB/uD/B3hzcGh/MA4zBvA5w7nDwdnAYZw3+c85jh4A7wMM474//554YA8/PPP44HDw48MAMODDBgAAAAAAEAAAAAAAAAAAAAGAAAAAAAAAAAAADAAAAAAAAA=");
     static readonly Mat rep = Strokes(140,26,"B/8AEAAcAD////////wAGAAAf/ABAAGAAD////4wAYAAAAAP/4AgADAAAB////+ADgAFB8e//AIABwAAAAzv//AAOADY/oPxAEAA4AAAAAYD2YADwBzc8B7/CAAcAAAAAGAeGAAHAcGHB+/4AAcAAIAAAgDAwAA4PDgw533AAOAAPAAAIA4MAAHHw4MMf+wAHAAD4AADAGBgAAT8ODGD/sADAAA/AAAQAgAAAC3DgzAf7Ax/3HP4MOOcMLgAAZw4MAB9xOcdw3/NjjnDG4AQMcPDAA94xjDMJm2YY5xzmAEHHDowH3AM4wziFlmGGM+5gBB/+6P8BwDIMMZDYhhhjbW8D+//ujAAcA0DDHQ39YYQ01+g/v//owAHAMAwwwF/mGEOMfsDf/wcMABwDgMMOAbZxhrDOZAX/8HHAA+AfHHBgPX8/8x3OYF//w/gBHADgwwQBnzGPIcxiB/74HwAQAAAAAEAP4AAQACAw///AQAAAAAAABAD+AAEgAwGP//4AAAAAAAAAgAfgAAAAMAn//+DAAAAAAAAYAB4AABABgN///gwAAAAAAAOAAMAAAAAYBf//4IIAAAAAADAAAAAAAACAb//8CA=");
 
+    static readonly Mat talk = Strokes(27,26,"AAAAAAAAAAAAAAAAAAB//+AP//wDAAHB4AA8OAABhwAAMMAABhwiIMOM5hhxjMMOAABhgAAMOAABh4AA8HgAHAf//wB//8ADgAAAYAAADAAAAAAAAAAAAA==");
+    static readonly Mat search = Strokes(94,23,"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwA4AAAAAAAAAAAAAwMAAAAAAAAAAAAEBgAAAAAAAAAAAAAgDAAAAAAAAAAAAAGAMgAAAAAAAAAAAAYASMGDAYxBh6MAABgBsIQEIyETBIgAAGAEwxARAIBMECAAAYATDGBEAwAwQMAAAwDMMRkQCwDBAjAADAIwxGRgJhEECMAAGBBCEZGAjMwQIwAAOAGAdOPHGbBgyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==");
+    static readonly Mat safe = Strokes(48,23,"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAABgAAAEAAAwAAAEABAAAJgEACAAAAAEAGAAAAAEAGAAMYAEwGAAEQxEYGADEQyEYGACAQyEICACAQyEIDADAQzEIBgJAQzEAAQx4QxmQAAAAAAEAAAAAAAEAAAAAAAEAAAAAAAEA");
+    static readonly Mat street = Strokes(146,23,"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYQAAAAAAAAAAAAAAAAAAAAOAGMAAAAAAAAAAA+AAAAgAAABgBjgAAAAAAAAAAH4AAAAAAAAYAYYAAAAAAAAAAD8AAAAAAAAAAGGAAAAAAAAAAB+AAAAAAAAAABjAAAAAIAAAAB+IAAAAAAAAAA4wAwAwDgMDZDfGHDDDAMAYIAOcCHCGYQhxHZg8wwwwwjAGCABjhgxhGEYcBncqMMMMc44BwgA4cZMZBkGLA5vqDDPDfOMfsQAGDGTGY5ji4OCZgyxzwzgGLAwDgxk5guGYuB0nfdsM8M4ACYAAZMYMYNnmDgNR3zfDPjOAAmAAOPHDH8cBxx7EMc+wwwxwAYwQDhkwk/D8Ocd37nMMcMeOQGMMAYAAAHAeBAURgMhACAAAgAgDAAAAAAAAHAAAQDAAAAAAAAIAAAAMAAAPn8GAASQADAAAAADgAD+n//QH4//+EHg//7/w//A4fAAf8AMAfHA+PA4Pxw///+AAHwAAwAAAHz4OBg/n//////ggR8");
+    static readonly Mat check = Strokes(27,29,"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAHAYADgBgA4AHAOAAeHgAB58AAH/AAA/wAAB4AAAHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+    static readonly Mat coins = Strokes(32,32,"AAAAAAAAAAAAB/wAAD//AAB//4AA/97AAf//wAP/+4AD//ewB//v4B/j/xQfr/6YH/v/eg///jgV/3z4A/44+h/EYfIXyEfwAqiN8AcBH7AMAH9gAAQ9pAAAc8gAQNIAAAAAIAAAgAAABAAAAEMDAAARMgAABAAAAAAAAAAAAAA=");
+    static readonly Mat repIcon = Strokes(34,32,"AAAAAAAAAAAAAAAAAAAAAAAAYAAAAH/wRwD//B/gf/4HfDDgAc8IOBBxxA4MnHEDg+ccQOB5xxA/jHHEH+MccQ+55xgm7PnOCz9ycwGPmB2AH4QHAADhAYAAOADgAA4AOAAj8AwMAP/HAwE//APAQAPj8AwA//AAgEAAAAaAAAAAAAAAAAAAAA==");
+
     static double Score(Mat image, Rect rect, Mat pattern, out int y) {
         using var roi = new Mat(image,rect);
         using var scores = new Mat();
@@ -47,6 +55,21 @@ static class Prompt {
         return Score(view,new Rect(16,0,60,300),parcel,out _) > .69;
     }
 
+    public static bool SearchLoot(Bitmap feed) {
+        using var view = Gray(feed,290,300);
+        return Score(view,new Rect(16,0,60,65),coins,out _) > .76;
+    }
+
+    public static bool StreetReward(Bitmap receipt, Bitmap feed, Bitmap objective) {
+        using var message = Gray(receipt,130,54);
+        if(Score(message,new Rect(0,0,130,54),banner,out _) < .56) return false;
+        using var list = Gray(feed,290,300);
+        if(Score(list,new Rect(16,0,60,300),repIcon,out _) < .74) return false;
+        using var task = Gray(objective,235,66);
+        return Score(task,new Rect(0,0,62,66),check,out _) > .55 &&
+               Score(task,new Rect(39,0,196,66),street,out _) > .50;
+    }
+
     public static bool PuzzleReward(Bitmap receipt,Bitmap reputation) {
         using var message = Gray(receipt,130,54);
         if(Score(message,new Rect(0,0,130,54),banner,out _) < .58) return false;
@@ -61,6 +84,11 @@ static class Prompt {
             if(keyScore < .56)
                 return Score(view,new Rect(120,0,164,210),chest,out _) >= .63 ? "chest" : null;
             int top = Math.Min(174,Math.Max(0,y-5));
-            return Score(view,new Rect(126,top,156,36),chest,out _) >= .52 ? "chest" : "interact";
+            if(Score(view,new Rect(65,top,65,36),talk,out _) > .68) return "dialog";
+            var title = new Rect(126,top,156,36);
+            if(Score(view,title,chest,out _) >= .52) return "chest";
+            if(Score(view,title,search,out _) > .65) return "search";
+            if(Score(view,title,safe,out _) > .68) return "safe";
+            return "interact";
     }
 }

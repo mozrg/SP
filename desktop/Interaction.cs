@@ -14,6 +14,7 @@ sealed class Interaction {
     int seen, misses;
 
     public void Reset() {
+        Sequence++;
         key = null;
         before = null;
         pressed = disappeared = 0;
@@ -21,13 +22,18 @@ sealed class Interaction {
     }
 
     public void Press(long now) => pressed = now;
-    public void Identify(string category) {
+    public int Sequence { get; private set; }
+    public void Identify(string category, int sequence) {
+        if(Sequence != sequence) return;
         if(key == "interact" && category != null) key = category;
     }
 
     public Action Observe(string prompt,byte[] mini,long now) {
+        // Talking to an NPC, asking for a hint and opening a lock screen
+        // are not pickups. Wait for the actual reward.
+        if(prompt == "dialog" || prompt == "safe") { Reset(); return null; }
         if(prompt != null) {
-            if(prompt == "chest" || key == null) key = prompt;
+            if(prompt == "chest" || prompt == "search" || key == null) key = prompt;
             before = mini;
             disappeared = 0;
             misses = 0;
@@ -40,7 +46,7 @@ sealed class Interaction {
         if(misses < 3 || now - disappeared < (input ? 180 : 460)) return null;
         // An isolated feature match is too weak to infer a collection without input.
         Action result = null;
-        if(input || seen >= 2) result = new Action { Key = key, Before = before, After = mini, Pressed = input };
+        if(input || seen >= 2 || key == "search") result = new Action { Key = key, Before = before, After = mini, Pressed = input };
         Reset();
         return result;
     }

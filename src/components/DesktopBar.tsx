@@ -10,13 +10,15 @@ function command(name: string) { bridge?.postMessage('ui:' + name); }
 export function DesktopBar() {
   const [status, setStatus] = useState('Ожидание игры');
   const [history, setHistory] = useState<string[]>([]);
+  const [version, setVersion] = useState('');
   const [panel, setPanel] = useState<'help' | 'log'>();
   const modal = useRef<HTMLDialogElement>(null);
-  const active = status !== 'Пауза' && !status.startsWith('Ошибка захвата');
+  const active = status !== 'Пауза';
   useEffect(() => {
     const receive = (e: Event) => {
       const data = String((e as MessageEvent).data);
       if (data.startsWith('ui:state:')) setStatus(data.slice(9));
+      if (data.startsWith('ui:version:')) setVersion(data.slice(11));
       if (data.startsWith('ui:history:')) setHistory(data.slice(11).split('\n').filter(Boolean));
     };
     bridge?.addEventListener('message', receive);
@@ -45,11 +47,12 @@ export function DesktopBar() {
       </button>
     </div>
     <dialog className="game-dialog" ref={modal} onClose={() => setPanel(undefined)}>
-      <header>{panel === 'log' ? 'Журнал событий' : 'Атлас Сильвернии'}
+      <header>{panel === 'log' ? 'Журнал событий' : 'Атлас Сильвернии · ' + version}
         <button aria-label="Закрыть панель" onClick={() => modal.current?.close()}><X size={18}/></button>
       </header>
       {panel === 'log' ? history.map((line,i) => <p key={i}><time>{line.slice(0,8)}</time>{line.slice(11)}</p>) : <>
-        <p>Оставьте мини-карту и награды видимыми. Синяя точка следует за персонажем. Прицел возвращает слежение после ручного сдвига карты.</p>
+        <p>Обновления загружаются в фоне и применяются при следующем запуске. Прогресс хранится на этом компьютере.</p>
+        <p>Оставьте мини-карту и награды видимыми. Синяя точка следует за персонажем. Кнопка с прицелом переключает слежение и свободный просмотр. При слежении масштаб меняется кнопками карты.</p>
         <p>«Авто» включает распознавание. Нажмите на последнее событие, чтобы открыть журнал. Ошибочную отметку можно снять в карточке места.</p>
         <p><b>Ctrl + Shift + M</b>Скрыть или вернуть атлас</p>
         <p><b>Ctrl + Shift + F</b>Отметить выбранное место</p>

@@ -131,3 +131,15 @@ describe('localStorage: прогресс исследования', () => {
     expect(snapshot.active.size).toBe(DEFAULT_ACTIVE_KEYS.length);
   });
 });
+it('переносит обе версии одной загадки и сохраняет скрытые записи', () => {
+  const storage = new MemoryStorage();
+  const valid = new Set([800111033]);
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    found: [51000011244601, 800111033, 99], favorites: [51000011244601],
+  }));
+  const snapshot = loadSnapshot(valid, storage);
+  expect([...snapshot.found]).toEqual([800111033]);
+  expect([...snapshot.favorites]).toEqual([800111033]);
+  saveSnapshot(snapshot, storage, valid);
+  expect(JSON.parse(storage.getItem(STORAGE_KEY)!).found).toEqual([800111033, 99]);
+});

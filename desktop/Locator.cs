@@ -41,7 +41,9 @@ static class Locator {
         return bytes;
     }
 
-    public static Point? Locate(byte[] png) {
+    static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+    static long nextGlobal;
+    public static Point? Locate(byte[] png, bool tracking = false) {
         Cv2.SetNumThreads(3);
         using var sift = SIFT.Create(0,3,.02);
         if(landmarks == null) {
@@ -62,7 +64,12 @@ static class Locator {
         Point? answer = null;
         if(localDescriptors != null && localLandmarks.Length >= 10)
             answer = Match(query,points,localDescriptors,localLandmarks);
-        if(answer == null) answer = Match(query,points,descriptors,landmarks);
+        // Menus and transitions may hide the map for minutes. Keep checking
+        // local streets immediately, but limit expensive global retries.
+        if(answer == null && (!tracking || clock.ElapsedMilliseconds >= nextGlobal)) {
+            answer = Match(query,points,descriptors,landmarks);
+            nextGlobal = answer.HasValue ? 0 : clock.ElapsedMilliseconds+900;
+        }
         if(answer.HasValue) Cache(answer.Value);
         return answer;
     }
@@ -71,7 +78,7 @@ static class Locator {
         using var matcher = new BFMatcher(NormTypes.L2);
         var pairs = matcher.KnnMatch(query,descriptors,2)
             .Where(p => p.Length == 2 && p[0].Distance < .82*p[1].Distance)
-            .Select(p => p[0]).GroupBy(p => p.TrainIdx).Select(g => g.First()).ToArray();
+            .Select(p => p[0]).GroupBy(p => p.TrainIdx).Select(g => g.OrderBy(m => m.Distance).First()).ToArray();
         if(pairs.Length < 9) return null;
         using var src = InputArray.Create(pairs.Select(p => points[p.QueryIdx].Pt - new Point2f(80,80)).ToArray());
         using var dst = InputArray.Create(pairs.Select(p => landmarks[p.TrainIdx].Pt).ToArray());

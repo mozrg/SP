@@ -14,6 +14,8 @@ sealed class LootReader {
     readonly OcrEngine engine = OcrEngine.TryCreateFromLanguage(new Language("ru-RU"))
         ?? OcrEngine.TryCreateFromUserProfileLanguages();
     public bool Available => engine != null;
+    // Движок OCR не должен получать два запроса одновременно.
+    readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(1);
 
     // Match the item name only in a reward line, never a quest instruction.
     static readonly (string pattern,string key)[] names = {
@@ -63,7 +65,16 @@ sealed class LootReader {
         finally { image.UnlockBits(data); }
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(bytes.AsBuffer(),BitmapPixelFormat.Bgra8,
             image.Width,image.Height,BitmapAlphaMode.Ignore);
-        var result = await engine.RecognizeAsync(bitmap);
-        return result.Lines.Select(line => line.Text).ToArray();
+        await gate.WaitAsync();
+        try {
+            // Windows OCR изредка прерывает операцию: повторяем тот же кадр, чтобы не потерять награду.
+            for(int attempt=1;;attempt++) {
+                try {
+                    var result = await engine.RecognizeAsync(bitmap);
+                    return result.Lines.Select(line => line.Text).ToArray();
+                } catch(Exception) when(attempt < 3) { }
+                await Task.Delay(60);
+            }
+        } finally { gate.Release(); }
     }
 }

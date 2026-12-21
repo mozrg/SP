@@ -1,6 +1,6 @@
 # Silver Palace — Атлас Сильвернии
 
-Интерактивная карта города Сильверния из **Silver Palace**: 1 460 меток в 20 категориях, 12 районов с визуальными границами, поиск, избранное и журнал находок. Интерфейс полностью на русском языке, прогресс хранится локально в браузере.
+Интерактивная карта города Сильверния из **Silver Palace**: 1 451 метка в 20 категориях, 12 районов с визуальными границами, поиск, избранное и журнал находок. Интерфейс полностью на русском языке, прогресс хранится локально в браузере.
 
 ![Атлас Сильвернии — обзор карты](docs/preview.jpg)
 
@@ -114,18 +114,16 @@ src/
 
 ## Приложение для Windows x64
 
-[Управление и настройка распознавания](desktop/README.md). Для сборки нужны Node.js, .NET SDK и Windows SDK 10.0.26100.0. Из корня проекта после npm install выполните в PowerShell
+[Скачать ZIP](https://sp-eight-alpha.vercel.app/downloads/Silvernia-Windows-x64.zip) · [Распознавание и автообновления](desktop/README.md)
+
+Для сборки нужны Node.js, .NET SDK, .NET Framework 4.8 и Windows SDK 10.0.26100.0. Выполните в PowerShell 7 из корня проекта
 
 ```powershell
+npm.cmd ci
 npm.cmd run check
 dotnet build desktop -c Release
-$build = 'desktop/bin/Release/net48'
-$test = Start-Process "$build/Silvernia.exe" -ArgumentList '--test' -PassThru -WindowStyle Hidden
-if (!$test.WaitForExit(45000) -or $test.ExitCode -ne 0) { throw 'Проверка карты не прошла' }
-Copy-Item desktop/README.md "$build/README.md"
-New-Item -ItemType Directory -Force public/downloads
-Get-ChildItem $build | Where-Object Name -NotIn 'dll','Silvernia.pdb','test.log' | Compress-Archive -DestinationPath public/downloads/Silvernia-Windows-x64.zip -Force
-npm.cmd run build
 ```
 
-Проверка запускает WebView2 с отдельным профилем, проверяет загрузку тайлов и сохранение отметки по тестовой мини-карте и имитации взаимодействия. Также проверяется чтение тестового уведомления о золотой омеле. Если после --test переданы пути к двум скриншотам до и после сбора, проверяется распознавание головоломки №800107044 без события клавиатуры.
+Команда `./desktop/release.ps1 1.2.0` создаёт подписанный выпуск. Каждый последующий выпуск должен иметь более высокую версию. Ключ подписи хранится в пользовательском контейнере Windows CNG `SilverniaAtlas-release-2026` на машине сборки. В репозитории находится только открытый ключ. Закрытый ключ неэкспортируемый. Для смены ключа выпустите переходную сборку со старой подписью заранее, до переустановки Windows или удаления профиля.
+
+Скрипт проверяет приложение в отдельном профиле, формирует архив, проверяет установку и отбраковку повреждённых данных. Публикуйте `public/downloads` и `desktop/version.txt` вместе. Старый клиент 1.1 читает первые две строки из GitHub. Начиная с 1.2 используется подписанный манифест на сайте. Браузер и приложение используют общий каталог, личный прогресс хранится раздельно.
