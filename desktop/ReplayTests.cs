@@ -15,14 +15,14 @@ static class ReplayTests {
         var other = game.Handle;
         var hwnd = overlay.Handle;
         uint pid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
-        void Check(IntPtr active,bool playing,bool alt,bool passes,bool restore = false) {
-            var target = route.Update(hwnd,active,pid,playing,alt);
+        void Check(IntPtr active,bool playing,bool alt,bool passes,bool restore = false,bool cursor = false) {
+            var target = route.Update(hwnd,active,pid,playing,alt,cursor);
             if(target != (restore ? other : IntPtr.Zero)) throw new InvalidDataException("Unexpected focus target");
             foreach(var y in new[]{12,overlay.ClientSize.Height/2}) {
                 var point = overlay.PointToScreen(new Point(overlay.ClientSize.Width/2,y));
                 var hit = WindowFromPoint(point);
                 if((hit == hwnd || GetAncestor(hit,2) == hwnd) == passes)
-                    throw new InvalidDataException($"Mouse hit test at {y}: game={playing}, alt={alt}, pass={passes}");
+                    throw new InvalidDataException($"Mouse hit test at {y}: game={playing}, alt={alt}, cursor={cursor}, pass={passes}");
             }
         }
         Check(other,false,false,false);
@@ -34,6 +34,15 @@ static class ReplayTests {
         Check(other,true,true,false);
         Check(other,false,false,false);
         Check(hwnd,false,false,false);
+        // Elevated game fallback: UIPI hides Alt while game is active, cursor unlocks overlay.
+        Check(other,true,false,true,false,false);
+        Check(other,true,false,false,false,true);
+        Check(hwnd,false,true,false,false,false);
+        Check(hwnd,false,false,true,true,false);
+        // Clicking overlay when cursor is visible without Alt keeps overlay focused.
+        Check(other,true,false,false,false,true);
+        Check(hwnd,false,false,false,false,false);
+        Check(other,true,false,true,false,false);
     }
 
     public static void CheckRewards() {

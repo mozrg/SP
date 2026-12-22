@@ -41,10 +41,13 @@ export function placeToLatLng(place: Pick<Place, 'fx' | 'fy'>): LatLngTuple {
   return [(1 - place.fy) * WORLD_HEIGHT, place.fx * WORLD_WIDTH];
 }
 
+const ICON_VERSION = '2';
+
 /** Ссылка на ассет из public/ с учётом base URL Vite. */
 export function assetUrl(path: string): string {
   const base = import.meta.env.BASE_URL || '/';
-  return `${base}${path.replace(/^\//, '')}`;
+  const clean = path.replace(/^\//, '');
+  return clean.startsWith('icons/') ? `${base}${clean}?v=${ICON_VERSION}` : `${base}${clean}`;
 }
 
 export interface ScaleBar {

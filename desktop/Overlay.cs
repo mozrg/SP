@@ -25,6 +25,28 @@ class Overlay : Form {
 
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [StructLayout(LayoutKind.Sequential)] struct CursorInfo {
+        public int Size, Flags;
+        public IntPtr Handle;
+        public Point Position;
+    }
+    [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
+    [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token,int infoClass,out int value,int size,out int returned);
+
+    static readonly bool SelfElevated = IsElevated(Process.GetCurrentProcess().Id);
+    static bool IsElevated(int pid) {
+        IntPtr process = OpenProcess(0x1000,false,pid);
+        if(process == IntPtr.Zero) return false;
+        try {
+            if(!OpenProcessToken(process,0x0008,out IntPtr token)) return false;
+            try {
+                return GetTokenInformation(token,20,out int value,sizeof(int),out _) && value != 0;
+            } finally { CloseHandle(token); }
+        } finally { CloseHandle(process); }
+    }
 
     readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill };
     readonly Timer timer = new Timer { Interval = 20 };
@@ -73,7 +95,7 @@ class Overlay : Form {
     readonly System.Threading.SemaphoreSlim locator = new System.Threading.SemaphoreSlim(1);
     IntPtr lastWindow;
     uint lastPid;
-    bool inGame, down;
+    bool inGame, gameElevated, elevatedNoted, down;
     long nextFrame;
     readonly Queue<string> events = new Queue<string>();
     readonly Dictionary<string,long> notices = new Dictionary<string,long>();
@@ -250,6 +272,7 @@ class Overlay : Form {
     static Rectangle Hint(Rectangle bounds) => HudRegion(bounds,924,460,284,210);
 
     protected override void WndProc(ref Message m) {
+        if(m.Msg == 0x0112 && (m.WParam.ToInt32() & 0xFFF0) == 0xF100) return;
         if(m.Msg != 0x312) { base.WndProc(ref m); return; }
         switch(m.WParam.ToInt32()) {
             case 1:
@@ -281,15 +304,29 @@ class Overlay : Form {
             lastWindow = window;
             lastPid = pid;
             inGame = false;
+            gameElevated = false;
             down = false;
             if(pid == 0) return false;
             try {
                 using var process = Process.GetProcessById((int)pid);
                 inGame = process.ProcessName.Equals("SilverPalaceClient-Win64-Shipping",StringComparison.OrdinalIgnoreCase);
-            } catch(ArgumentException) { return false; }
+            } catch(Exception) { return false; }
+            if(inGame) {
+                gameElevated = IsElevated((int)pid);
+                if(gameElevated && !SelfElevated && !elevatedNoted) {
+                    elevatedNoted = true;
+                    Report("Игра от администратора · с Alt наведите курсор на карту");
+                }
+            }
             if(automatic) Status = inGame ? "Игра подключена" : "Ожидание игры";
         }
         return inGame;
+    }
+
+    bool CursorOverOverlay() {
+        if(!Visible || WindowState == FormWindowState.Minimized) return false;
+        var info = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
+        return GetCursorInfo(ref info) && (info.Flags & 1) != 0 && Bounds.Contains(info.Position);
     }
 
     Rectangle previousGame;
@@ -314,8 +351,13 @@ class Overlay : Form {
             var window = GetForegroundWindow();
             bool game = IsGame(window);
             // Mouse routing must stay active while recognition is paused or loading.
-            bool alt = GetAsyncKeyState((int)Keys.Menu) < 0;
-            var restore = mouse.Update(Handle,window,lastPid,game,alt);
+            bool alt = GetAsyncKeyState((int)Keys.Menu) < 0
+                || GetAsyncKeyState((int)Keys.LMenu) < 0
+                || GetAsyncKeyState((int)Keys.RMenu) < 0;
+            // UIPI hides GetAsyncKeyState while an elevated game is foreground, so
+            // unlock hit testing once the game shows the cursor over the overlay.
+            bool cursor = game && gameElevated && !SelfElevated && CursorOverOverlay();
+            var restore = mouse.Update(Handle,window,lastPid,game,alt,cursor);
             if(restore != IntPtr.Zero && window == GetForegroundWindow() && !IsIconic(restore)) {
                 ReleaseCapture();
                 SetForegroundWindow(restore);
