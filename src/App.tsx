@@ -298,7 +298,7 @@ export default function App() {
         }
       }
       if (!place || found.has(place.id)) {
-        if (place) return;
+        if (place || category === 'ounce') return;
         const label = REWARD_NAMES[category] ?? CATEGORIES.find(item => item.key === category)?.singular ?? 'награда';
         bridge.postMessage(category === 'interact'
           ? `status:Действие без отметки (${x}, ${y})`

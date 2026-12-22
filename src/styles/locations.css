@@ -357,9 +357,15 @@
 }
 
 /* Компактная раскладка для оверлея и мобильных экранов */
+.map-control--active {
+  color: #ffe8b1 !important;
+  background: linear-gradient(180deg, rgba(226, 182, 102, 0.3), rgba(137, 225, 216, 0.14)) !important;
+  box-shadow: inset 0 0 0 1px rgba(240, 207, 139, 0.65);
+}
+
 .overlay-mode .floor-switcher--compact {
   left: 8px;
-  bottom: 8px;
+  bottom: 44px;
   flex-direction: row;
   align-items: center;
   gap: 6px;
@@ -420,14 +426,14 @@
 
 .overlay-mode .locations-picker {
   right: 48px;
-  bottom: 8px;
+  bottom: 44px;
   width: min(255px, calc(100vw - 64px));
-  max-height: calc(100% - 16px);
+  max-height: calc(100% - 54px);
   border-radius: 7px;
 }
 
 .overlay-mode .indoor-card {
-  bottom: 44px;
+  bottom: 80px;
   padding: 6px 8px;
 }
 

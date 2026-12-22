@@ -529,8 +529,8 @@ class Overlay : Form {
         reading = true;
         int version = generation;
         try {
-            // Different feeds: left-side pickups and centre reward banners.
-            foreach(var region in new[]{Feed(bounds),HudRegion(bounds,12,245,565,536),HudRegion(bounds,620,534,680,284)}) {
+            // Different feeds: right-side loot, top-center Cognito Pin heal banner, left pickups, centre banners.
+            foreach(var region in new[]{Feed(bounds),HudRegion(bounds,620,125,680,75),HudRegion(bounds,12,245,565,536),HudRegion(bounds,620,534,680,284)}) {
                 if(!bounds.Contains(region) || GetForegroundWindow()!=window ||
                    (Visible && WindowState != FormWindowState.Minimized && Bounds.IntersectsWith(region))) continue;
                 using var crop = CaptureScreen(region);
@@ -635,6 +635,12 @@ class Overlay : Form {
             if(!LootReader.Rewards(new[]{"Белый песок × 1","Потерянная посылка +1","Когнито-пин активирован"})
                 .SequenceEqual(new[]{"whitesand","lost-package","teleporter"}))
                 throw new InvalidDataException("Ошибка категорий");
+            if(!LootReader.Rewards(new[]{"Здоровье всех персонажей на максимуме"})
+                .SequenceEqual(new[]{"teleporter"}))
+                throw new InvalidDataException("Ошибка Когнито-пина");
+            if(!LootReader.Rewards(new[]{"Унции ×500"}).SequenceEqual(new[]{"ounce"}) ||
+               LootReader.Rewards(new[]{"Кристалл реактора ×20","Унции ×4000","Репутация ×40"}).Any())
+                throw new InvalidDataException("Ошибка фильтра унций");
             var state = new Interaction();
             var bytes = Locator.TestFrame();
             state.Observe("chest",bytes,1);

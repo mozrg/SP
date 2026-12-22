@@ -27,11 +27,11 @@ sealed class LootReader {
         ("потерянн[а-я]* посылк|ерянн[а-я]* пос[ыь]|lost package", "lost-package"),
         ("аудиозапис|магнитн[а-я]* киматик|magnetic cymatics", "record"),
         ("документ|записка|document", "document"),
-        ("оунс|ounce", "ounce"),
+        ("унци|оунс|ounce", "ounce"),
         ("воздушн[а-я]* шар|air balloon", "balloon"),
         ("почтов[а-я]* ящик|mailbox", "mailbox"),
         ("точк[а-я]* обзор|observation point", "observation"),
-        ("когнито[ -]?пин|cognito pin", "teleporter"),
+        ("когнито[ -]?пин|cognito pin|здоровь[а-я]* всех персонаж[а-я]* на максимум|all characters.*hp.*max", "teleporter"),
         ("головоломк|puzzle", "puzzle"),
         ("сундук|chest", "chest")
     };
@@ -43,13 +43,20 @@ sealed class LootReader {
     }
 
     public static IEnumerable<string> Rewards(IEnumerable<string> lines) {
+        var list = lines.ToArray();
+        // Normal chests, safes, and combat rewards also list Ounces alongside Reputation/Reactor Crystals.
+        // Only treat standalone Ounces pickups as an "ounce" collectible.
+        bool hasMajorLoot = list.Any(raw => Regex.IsMatch(raw.ToLowerInvariant().Replace('ё','е'),
+            @"репутац|кристалл|reputation|crystal"));
         int header = 0;
-        foreach(var raw in lines) {
-            var line = raw.ToLowerInvariant().Trim();
+        foreach(var raw in list) {
+            var line = raw.ToLowerInvariant().Replace('ё','е').Trim();
             if(Regex.IsMatch(line,@"^(получено|получен[аы]?|вы получили|награды|полученные предметы|obtained|received)\b"))
                 header = 4;
-            if(header > 0 || Regex.IsMatch(line,@"([xх×+]\s*\d+|\+\s*\d+\s+|активирован[ао]?\b|разблокирован[ао]?\b|завершен[ао]?\b)")) {
+            bool isHealBanner = Regex.IsMatch(line,@"здоровь[а-я]* всех персонаж[а-я]* на максимум|all characters.*hp.*max");
+            if(header > 0 || isHealBanner || Regex.IsMatch(line,@"([xх×+]\s*\d+|\+\s*\d+\s+|активирован[ао]?\b|разблокирован[ао]?\b|завершен[ао]?\b)")) {
                 var key = Category(line);
+                if(key == "ounce" && hasMajorLoot) key = null;
                 if(key != null) yield return key;
             }
             if(header > 0) header--;

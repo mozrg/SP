@@ -22,8 +22,58 @@ static class Locator {
     const double MiniScale = 1.37;
     const double IndoorWorldPerMini = 0.364;
     const double StayMinScore = 0.68;
-    const double EnterMinScore = 0.72;
-    const double GlobalMinScore = 0.76;
+    const double EnterMinScore = 0.78;
+    const double GlobalMinScore = 0.82;
+
+    static Mat indoorInnerMask, indoorBezelMask;
+    static double indoorInnerArea, indoorBezelArea;
+
+    static void EnsureGateMasks() {
+        if(indoorInnerMask != null) return;
+        indoorInnerMask = new Mat(160, 160, MatType.CV_8UC1, Scalar.Black);
+        Cv2.Circle(indoorInnerMask, new Point(80, 80), 68, Scalar.White, -1);
+        Cv2.Circle(indoorInnerMask, new Point(80, 80), 16, Scalar.Black, -1);
+        indoorInnerArea = Math.Max(1.0, Cv2.CountNonZero(indoorInnerMask));
+
+        indoorBezelMask = new Mat(160, 160, MatType.CV_8UC1, Scalar.Black);
+        Cv2.Circle(indoorBezelMask, new Point(80, 80), 79, Scalar.White, -1);
+        Cv2.Circle(indoorBezelMask, new Point(80, 80), 76, Scalar.Black, -1);
+        indoorBezelArea = Math.Max(1.0, Cv2.CountNonZero(indoorBezelMask));
+    }
+
+    static bool LooksIndoorMini(Mat miniBgr, Mat miniGray) {
+        EnsureGateMasks();
+        // Indoor & sewer minimaps have crisp walls against dark ground (std >= 18),
+        // a visible compass bezel (absent in combat radar, world map & lock screens),
+        // and monochrome gray walls (low RGB chroma vs outdoor streets & VFX).
+        Cv2.MeanStdDev(miniGray, out _, out var stdScalar, indoorInnerMask);
+        if(stdScalar.Val0 < 18.0) return false;
+
+        using var brightBezel = new Mat();
+        Cv2.Compare(miniGray, 125.0, brightBezel, CmpTypes.GT);
+        Cv2.BitwiseAnd(brightBezel, indoorBezelMask, brightBezel);
+        if(Cv2.CountNonZero(brightBezel) / indoorBezelArea < 0.035) return false;
+
+        var ch = Cv2.Split(miniBgr);
+        try {
+            using var max1 = new Mat();
+            using var maxAll = new Mat();
+            using var min1 = new Mat();
+            using var minAll = new Mat();
+            using var chroma = new Mat();
+            using var lowChroma = new Mat();
+            Cv2.Max(ch[0], ch[1], max1);
+            Cv2.Max(max1, ch[2], maxAll);
+            Cv2.Min(ch[0], ch[1], min1);
+            Cv2.Min(min1, ch[2], minAll);
+            Cv2.Subtract(maxAll, minAll, chroma);
+            Cv2.Compare(chroma, 14.0, lowChroma, CmpTypes.LE);
+            Cv2.BitwiseAnd(lowChroma, indoorInnerMask, lowChroma);
+            return Cv2.CountNonZero(lowChroma) / indoorInnerArea >= 0.72;
+        } finally {
+            foreach(var c in ch) c.Dispose();
+        }
+    }
 
     sealed class RingMask {
         public readonly int Size, Pad;
@@ -300,15 +350,24 @@ static class Locator {
 
     public static (Point? position, string floorId) LocateFloor(byte[] png, bool tracking = false) {
         Cv2.SetNumThreads(3);
-        using var frame = Cv2.ImDecode(png,ImreadModes.Grayscale);
-        if(frame.Empty()) return (null, null);
+        using var frameBgr = Cv2.ImDecode(png,ImreadModes.Color);
+        if(frameBgr.Empty()) return (null, null);
+        using var miniBgr = new Mat();
+        Cv2.Resize(frameBgr,miniBgr,new Size(160,160));
         using var mini = new Mat();
-        Cv2.Resize(frame,mini,new Size(160,160));
+        Cv2.CvtColor(miniBgr,mini,ColorConversionCodes.BGR2GRAY);
+        bool indoorMini = LooksIndoorMini(miniBgr, mini);
         var allFloors = LoadFloors();
 
-        // 1. If already indoors, track the current floor with fast local FFT NCC first.
-        if(currentFloor != null) {
+        // 1. If already indoors and the minimap is a real indoor map, track current/sibling floors first.
+        if(currentFloor != null && indoorMini) {
             var stay = MatchFloorNcc(mini, currentFloor, false, lastFloorPos, 85, lastFloorDeg);
+            // If player ran across a boss arena during combat or moved >85px between readable frames,
+            // widen search on the same floor before ever abandoning it for another location.
+            if(stay.score < StayMinScore && lastFloorPos.HasValue) {
+                var wider = MatchFloorNcc(mini, currentFloor, false, lastFloorPos, 240, null);
+                if(wider.score > stay.score) stay = wider;
+            }
             if(stay.score >= StayMinScore) {
                 var winner = currentFloor;
                 var winHit = stay;
@@ -370,7 +429,7 @@ static class Locator {
         }
 
         // 3. Just entered a building/sewer near the last outdoor position: check nearby floors immediately.
-        if(lastOutdoor.HasValue) {
+        if(indoorMini && lastOutdoor.HasValue) {
             FloorPlan bestEnter = null;
             (double score, Point pos, int deg) bestEnterHit = (-1, default, 0);
             foreach(var group in allFloors.Where(f => f != currentFloor && f.Near(lastOutdoor.Value, 220)).GroupBy(f => f.LocationId)) {
@@ -428,7 +487,7 @@ static class Locator {
                 Cache(answer.Value,sift);
                 return (answer, null);
             }
-            if(!tracking || clock.ElapsedMilliseconds >= nextGlobalIndoor) {
+            if(indoorMini && (!tracking || clock.ElapsedMilliseconds >= nextGlobalIndoor)) {
                 FloorPlan bestGlobal = null;
                 (double score, Point pos, int deg) bestGlobalHit = (-1, default, 0);
                 foreach(var group in allFloors.GroupBy(f => f.LocationId)) {

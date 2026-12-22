@@ -145,3 +145,17 @@ test('prefers named cross-source puzzle twin for Grid Shutdown pairs within 20px
   expect(isTwin(unnamed, named)).toBe(true);
   expect(matchPickup(places, 'puzzle-reward', 1988, 2752)?.id).toBe(51000011241002);
 });
+
+test('matches sewer search caches, ounces, boss arenas and Cognito Pins in Meadow sewer', () => {
+  const meadow = LOCATION_BY_ID['sewer-meadow'];
+  const ounce = meadow.points.find((p) => p.cat === 'ounce')!;
+  const boss = meadow.points.find((p) => p.cat === 'boss')!;
+  const pin = meadow.points.find((p) => p.cat === 'teleporter')!;
+  expect(matchIndoorPickup(meadow.points, 'cache', ounce.fx * 6144 + 2, ounce.fy * 4096 - 1, '11901')?.id).toBe(ounce.id);
+  expect(matchIndoorPickup(meadow.points, 'ounce', ounce.fx * 6144 + 2, ounce.fy * 4096 - 1, '11901')?.id).toBe(ounce.id);
+  expect(matchIndoorPickup(meadow.points, 'task-reward', boss.fx * 6144 + 32, boss.fy * 4096, '11901')?.id).toBe(boss.id);
+  expect(matchIndoorPickup(meadow.points, 'teleporter', pin.fx * 6144 + 10, pin.fy * 4096, '11901')?.id).toBe(pin.id);
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  expect(discovery(places, 'ounce', 3433, 968)).toBeNull();
+  expect(discovery(places, 'teleporter', 3433, 968)).toBeNull();
+});

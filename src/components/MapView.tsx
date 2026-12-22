@@ -1325,7 +1325,7 @@ export function MapView({
         )}
         <button
           type="button"
-          className={`map-control${activeFloor || locationsOpen ? ' map-control--accent' : ''}`}
+          className={`map-control${activeFloor || locationsOpen ? ' map-control--active' : ''}`}
           onClick={() => setLocationsOpen((prev) => !prev)}
           aria-label="Карты зданий и канализаций"
           aria-pressed={locationsOpen || Boolean(activeFloor)}

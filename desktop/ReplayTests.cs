@@ -87,5 +87,9 @@ static class ReplayTests {
         tracker.Reset();
         tracker.Observe("chest",opened,430000);
         Check(431000,RewardSignals.Loot | RewardSignals.CompletedTask | RewardSignals.Banner,"chest",opened);
+        // Fast-opened safe where F was pressed before the Safe prompt finished fading in.
+        tracker.Reset();
+        Check(500000,RewardSignals.Banner);
+        Check(502000,RewardSignals.Loot,"lock-reward",moved);
     }
 }

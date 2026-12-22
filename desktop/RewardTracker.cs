@@ -45,19 +45,20 @@ sealed class RewardTracker {
         if(loot && flags.HasFlag(RewardSignals.CompletedTask)) taskUntil = now+1000;
         if(flags.HasFlag(RewardSignals.Banner)) bannerUntil = now+1000;
         bool task = loot && taskUntil > now && bannerUntil > now;
-        // The safe opens in a fullscreen view. Wait for the loot column and
-        // visible radar after returning to the street, even if the banner fades.
-        if(pending == "safe" && flags.HasFlag(RewardSignals.Banner)) lockBannerUntil = now+7500;
-        bool safe = pending == "safe" && loot && lockBannerUntil > now;
+        // The safe opens in a fullscreen view. Remember any receipt banner so fast-opened
+        // safes still match lock-reward even if F was pressed before the Safe prompt faded in.
+        if(flags.HasFlag(RewardSignals.Banner)) lockBannerUntil = now+7500;
+        bool safeBanner = loot && lockBannerUntil > now;
         if(now - lastReceipt > 1100) showing = false;
         if(loot || puzzle || task) {
             lastReceipt = now;
             if(!showing) {
                 string category = puzzle ? "puzzle-reward" :
-                    safe ? "lock-reward" :
+                    pending == "safe" && safeBanner ? "lock-reward" :
                     pending == "chest" ? "chest" :
                     task ? "task-reward" :
-                    flags.HasFlag(RewardSignals.TenReputation) ? "small-reward" : null;
+                    flags.HasFlag(RewardSignals.TenReputation) ? "small-reward" :
+                    safeBanner ? "lock-reward" : null;
                 // The coin and reputation rows can arrive before the objective tick.
                 if(category != null) {
                     var location = category == "chest" ? before : mini;

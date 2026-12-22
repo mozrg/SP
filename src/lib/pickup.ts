@@ -99,7 +99,9 @@ function findIndoorMatch(
   let second = Infinity;
   const candidates: [IndoorPoint, number][] = [];
   for (const pt of points) {
-    if (category === 'parcel-retry' || category === 'lost-package') {
+    if (category === 'cache') {
+      if (pt.cat !== 'ounce' && pt.cat !== 'chest') continue;
+    } else if (category === 'parcel-retry' || category === 'lost-package') {
       if (pt.cat !== 'lost-package') continue;
     } else if (category === 'small-reward') {
       if (pt.cat !== 'chest') continue;
@@ -130,7 +132,8 @@ function findIndoorMatch(
   for (const [pt, d] of candidates) {
     if (best && pt !== best && d < second) second = d;
   }
-  const limit = category === 'puzzle-reward' ? 45 :
+  const limit = category === 'puzzle-reward' || (category === 'task-reward' && best?.cat === 'boss') ? 48 :
+    category === 'teleporter' ? 28 :
     category === 'small-reward' ? 12 :
     category === 'interact' || category === 'nearby' ? 16 : 22;
   return distance <= limit && second - distance >= (distance <= 4 ? 2 : 4) ? best : null;

@@ -28,6 +28,7 @@ export function storeDiscoveries(rows: RawPlaceRow[]) {
 // No guessed category for unlabelled interactions. Nearby competing markers
 // make this a matching problem, not evidence for a new marker.
 export function discovery(places: readonly Place[], key: string, x: number, y: number): RawPlaceRow | null {
+  if (key === 'ounce' || key === 'teleporter') return null;
   const category = CATEGORIES.find(c => c.key === key);
   if (!category || !(x > 0 && x < 6144 && y > 0 && y < 4096)) return null;
   if (places.some(p => (p.cat === key || (key === 'chest' && p.cat === 'puzzle')) &&
