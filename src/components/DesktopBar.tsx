@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CircleHelp,
   Download,
+  Keyboard,
   Maximize,
   Minus,
   Radio,
@@ -71,7 +72,7 @@ export function DesktopBar() {
   const [status, setStatus] = useState('Ожидание игры');
   const [history, setHistory] = useState<string[]>([]);
   const [version, setVersion] = useState('');
-  const [panel, setPanel] = useState<'help' | 'log'>();
+  const [panel, setPanel] = useState<'help' | 'keys' | 'log'>();
   const [update, setUpdate] = useState<UpdateInfo>(INITIAL_UPDATE);
   const [updateOpen, setUpdateOpen] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
@@ -194,6 +195,7 @@ export function DesktopBar() {
   })();
 
   const actions = [
+    ['Горячие клавиши', Keyboard, () => setPanel('keys')],
     ['Справка', CircleHelp, () => setPanel('help')],
     ['Свернуть', Minus, () => command('min')],
     ['Изменить размер', Maximize, () => command('size')],
@@ -226,10 +228,26 @@ export function DesktopBar() {
     </div>
 
     <dialog className="game-dialog" ref={modal} onClose={() => setPanel(undefined)}>
-      <header>{panel === 'log' ? 'Журнал событий' : 'Атлас Сильвернии · ' + version}
+      <header>
+        {panel === 'log'
+          ? 'Журнал событий'
+          : panel === 'keys'
+            ? 'Горячие клавиши'
+            : 'Атлас Сильвернии · ' + version}
         <button aria-label="Закрыть панель" onClick={() => modal.current?.close()}><X size={18}/></button>
       </header>
-      {panel === 'log' ? history.map((line,i) => <p key={i}><time>{line.slice(0,8)}</time>{line.slice(11)}</p>) : <>
+      {panel === 'log' ? history.map((line,i) => <p key={i}><time>{line.slice(0,8)}</time>{line.slice(11)}</p>) : panel === 'keys' ? (
+        <div className="sp-hotkeys">
+          <div className="sp-hotkeys__row"><kbd>Alt</kbd><span>Удерживать — навести курсор и кликать по карте поверх игры</span></div>
+          <div className="sp-hotkeys__row"><kbd>Ctrl + Shift + M</kbd><span>Скрыть или показать окно атласа</span></div>
+          <div className="sp-hotkeys__row"><kbd>Ctrl + Shift + F</kbd><span>Отметить выбранную на карте метку найденной</span></div>
+          <div className="sp-hotkeys__row"><kbd>/</kbd><span>или</span><kbd>Ctrl + K</kbd><span>Открыть быстрый поиск по меткам</span></div>
+          <div className="sp-hotkeys__row"><kbd>R</kbd><span>Случайная ненайденная метка (в выбранном районе и фильтрах)</span></div>
+          <div className="sp-hotkeys__row"><kbd>0</kbd><span>Показать весь город</span></div>
+          <div className="sp-hotkeys__row"><kbd>+</kbd><span>/</span><kbd>−</kbd><span>Приблизить или отдалить карту</span></div>
+          <div className="sp-hotkeys__row"><kbd>Esc</kbd><span>Закрыть карточку метки или панель</span></div>
+        </div>
+      ) : <>
         <p>При запуске атлас проверяет обновления, показывает прогресс установки и сам перезапускается в новую версию. Прогресс хранится на этом компьютере.</p>
         <p>Оставьте мини-карту и награды видимыми. Синяя точка следует за персонажем, пока вы не перетащите карту. Кнопка с прицелом возвращает слежение.</p>
         <p>«Авто» включает распознавание. Нажмите на последнее событие, чтобы открыть журнал. Ошибочную отметку можно снять в карточке места.</p>

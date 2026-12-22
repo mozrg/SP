@@ -21,20 +21,50 @@ sealed class LootReader {
     static readonly (string pattern,string key)[] names = {
         ("золот[а-я]* омел|gold mistletoe", "gold-mistletoe"),
         ("улитк[а-я]* в банк|can conch", "can-conch"),
-        ("электро[ -]?ядр|electrified core", "electrified-core"),
+        ("электр[а-я]*[ -]?ядр|electrified core", "electrified-core"),
         ("бел[а-я]* пес[оак]|whitesand", "whitesand"),
         ("пес[оак][а-я]* когнито|когнито[ -]?пес|cognito sand", "cognito-sand"),
         ("потерянн[а-я]* посылк|ерянн[а-я]* пос[ыь]|lost package", "lost-package"),
-        ("аудиозапис|магнитн[а-я]* киматик|magnetic cymatics", "record"),
-        ("документ|записка|document", "document"),
+        ("аудиозапис|магнитн[а-я]* киматик|пластинк|magnetic cymatics", "record"),
+        ("документ|записк|дневник|письм[оа]|объявлен|document", "document"),
         ("унци|оунс|ounce", "ounce"),
         ("воздушн[а-я]* шар|air balloon", "balloon"),
         ("почтов[а-я]* ящик|mailbox", "mailbox"),
-        ("точк[а-я]* обзор|observation point", "observation"),
+        ("точк[а-я]* обзор|уличн[а-я]* слух|observation point|streetside gossip", "observation"),
         ("когнито[ -]?пин|cognito pin|здоровь[а-я]* всех персонаж[а-я]* на максимум|all characters.*hp.*max", "teleporter"),
         ("головоломк|puzzle", "puzzle"),
         ("сундук|chest", "chest")
     };
+
+    static readonly (string pattern,string key)[] bannerEvents = {
+        ("зачистк[а-я]* зараж|зачистк[а-я]* квартал|спасени[а-я]* заложник|волн[а-я]* скверн|очистк[а-я]* от скверн|contamination clearance|rescue hostages|corrupting tide|borough blitz", "boss"),
+        ("сильн[а-я]* противник|опасн[а-я]* личност|powerful adversary|perilous personage", "adversary"),
+        ("случайн[а-я]* поручен|кошач[а-я]* побег|энергояче|сдерживани[а-я]*|casual commission|feline breakout|voltacell", "commission"),
+        ("устранен[а-я]* угроз|совместн[а-я]* патрул|особ[а-я]* реагирован|crisis resolved|joint patrol|special response", "crisis"),
+        ("мини-загадк|настенн[а-я]* лабиринт|отключени[а-я]* сети|спинотрод|калибровк[а-я]* свет|уличн[а-я]* сцен|реставрац[а-я]* руин|испытани[а-я]* с замк|конн[а-я]* турнир|mini enigma|wallborne|grid shutdown|spinotrode|lighting recalibration|streetscape|ruins restoration|lockbox", "puzzle"),
+    };
+
+    // Dedicated parser for the top-center completion banner (never run on left quest log).
+    public static IEnumerable<string> TopBanner(IEnumerable<string> lines, bool hasRecentLoot = false) {
+        var norm = lines.Select(r => r.ToLowerInvariant().Replace('ё','е').Trim()).Where(s => s.Length > 0).ToArray();
+        if(norm.Length == 0) yield break;
+        foreach(var line in norm) {
+            if(Regex.IsMatch(line, @"здоровь[а-я]* всех персонаж[а-я]* на максимум|all characters.*hp.*max|когнито[ -]?пин.*активирован|cognito pin.*activated")) {
+                yield return "teleporter";
+                yield break;
+            }
+        }
+        bool confirmed = hasRecentLoot || norm.Any(line => Regex.IsMatch(line,
+            @"зачистк[а-я]* квартал|мини-загадк|случайн[а-я]* поручен|устранен[а-я]* угроз|опасн[а-я]* личност|повышен[а-я]* репутац|репутац[а-я]*\s*\+|завершен[ао]?\b|borough blitz|mini enigma|casual commission|crisis resolved|perilous personage|reputation"));
+        if(!confirmed) yield break;
+        var joined = string.Join(" ", norm);
+        foreach(var pair in bannerEvents) {
+            if(Regex.IsMatch(joined, pair.pattern)) {
+                yield return pair.key;
+                yield break;
+            }
+        }
+    }
     public static string Category(string line) {
         string normal = line.ToLowerInvariant().Replace('ё','е');
         foreach(var pair in names)

@@ -689,6 +689,11 @@ export function SidebarContent({
             <span className="sidebar__foot-found"> · найдено {formatCount(totalFound)}</span>
           )}
         </p>
+        {isSheet && (
+          <span className="sidebar__foot-keys" title="Горячие клавиши оверлея">
+            <kbd>Alt</kbd> <kbd>Ctrl+Shift+M</kbd>
+          </span>
+        )}
       </footer>
     </div>
   );

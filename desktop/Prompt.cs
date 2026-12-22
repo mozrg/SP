@@ -59,9 +59,9 @@ static class Prompt {
         double money = Score(view,column,coins,out int coinY);
         if(money < .70) return flags;
         if(coinY <= 33 && money > .76) flags |= RewardSignals.Search;
-        if(Score(view,column,repIcon,out int repY) < .74 || repY-coinY < 34) return flags;
+        if(Score(view,column,repIcon,out int repY) < .74 || Math.Abs(repY-coinY) < 28) return flags;
         flags |= RewardSignals.Loot;
-        if(Math.Abs(repY-coinY-126) <= 5 && Score(view,new Rect(160,repY,70,32),ten,out _) > .77)
+        if(repY >= 0 && repY + 32 <= view.Height && Score(view,new Rect(160,repY,70,32),ten,out _) > .77)
             flags |= RewardSignals.TenReputation;
         return flags;
     }

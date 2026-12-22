@@ -5,7 +5,12 @@ import {
   type Category,
   type CategoryKey,
 } from '../data/categories';
-import { resolveDistrict, type DistrictId } from '../data/districts';
+import {
+  DISTRICT_BY_ID,
+  DISTRICT_GROUPS,
+  resolveDistrict,
+  type DistrictId,
+} from '../data/districts';
 import { PLACE_OVERRIDES } from '../data/overrides';
 
 export const MAP_WIDTH_M = 2400;
@@ -85,9 +90,31 @@ export function getDistanceToCenterKm(fx: number, fy: number): number {
   return Math.hypot((fx - 0.5) * 2.4, (fy - 0.5) * 1.6);
 }
 
+const COMPASS_RU = [
+  'к востоку',
+  'к юго-востоку',
+  'к югу',
+  'к юго-западу',
+  'к западу',
+  'к северо-западу',
+  'к северу',
+  'к северо-востоку',
+] as const;
+
+function compassDirection(dxM: number, dyM: number): string {
+  const angle = Math.atan2(dyM, dxM); // 0 = east, +pi/2 = south (fy increases downwards)
+  const sector = Math.round(angle / (Math.PI / 4));
+  return COMPASS_RU[((sector % 8) + 8) % 8];
+}
+
+const DISTRICT_GROUP_BY_ID = Object.fromEntries(
+  DISTRICT_GROUPS.map((g) => [g.id, g]),
+);
+
 /**
  * Превращает компактные строки исходного набора в каталог меток:
- * добавляет русские названия, порядковые номера, сектора и поисковый индекс.
+ * добавляет русские названия, порядковые номера, сектора, привязку к району
+ * и ближайшему ориентиру, а также поисковый индекс.
  */
 export function buildCatalog(rows: RawPlaceRow[]): Place[] {
   const counters = new Map<number, number>();
@@ -101,7 +128,7 @@ export function buildCatalog(rows: RawPlaceRow[]): Place[] {
 
   const sorted = [...rows].sort((a, b) => a[0] - b[0]);
 
-  return sorted.map((row) => {
+  const places: Place[] = sorted.map((row) => {
     const [id, sourceIndex, fx, fy, rawName] = row;
     const category = CATEGORY_BY_SOURCE_INDEX[sourceIndex];
     if (!category) throw new Error(`Неизвестная категория с индексом ${sourceIndex}`);
@@ -122,6 +149,8 @@ export function buildCatalog(rows: RawPlaceRow[]): Place[] {
     const description = override?.description ?? category.description;
     const titleNorm = normalizeText(title);
     const subtitleNorm = subtitle ? normalizeText(subtitle) : undefined;
+    const districtId = resolveDistrict(fx, fy);
+    const districtObj = DISTRICT_BY_ID[districtId];
 
     const searchSource = [
       title,
@@ -131,6 +160,8 @@ export function buildCatalog(rows: RawPlaceRow[]): Place[] {
       category.singular,
       category.aliases.join(' '),
       override?.aliases.join(' ') ?? '',
+      districtObj.name,
+      districtObj.originalName,
       String(ordinal),
       String(id),
       String(ordinal).padStart(3, '0'),
@@ -154,12 +185,55 @@ export function buildCatalog(rows: RawPlaceRow[]): Place[] {
       subtitleNorm,
       description,
       searchTokens,
-      district: resolveDistrict(fx, fy),
+      district: districtId,
       sector: getSector(fx, fy),
       distanceKm: getDistanceToCenterKm(fx, fy),
       category,
     };
   });
+
+  // Обогащаем описание каждой метки точным указанием района и ближайшего ориентира,
+  // чтобы при нажатии на любую метку было сразу ясно, где она находится.
+  const landmarks = places.filter((p) => p.cat === 'landmark');
+  for (const place of places) {
+    const distInfo = DISTRICT_BY_ID[place.district];
+    const groupInfo = DISTRICT_GROUP_BY_ID[distInfo.group];
+    const hasCustomDesc = Boolean(place.rawName && PLACE_OVERRIDES[place.rawName]?.description);
+    let nearHint = '';
+    if (landmarks.length > 0 && place.cat !== 'landmark') {
+      let bestLm: Place | null = null;
+      let bestM = Infinity;
+      let bestDx = 0;
+      let bestDy = 0;
+      for (const lm of landmarks) {
+        const dxM = (place.fx - lm.fx) * MAP_WIDTH_M;
+        const dyM = (place.fy - lm.fy) * MAP_HEIGHT_M;
+        const distM = Math.hypot(dxM, dyM);
+        if (distM < bestM) {
+          bestM = distM;
+          bestLm = lm;
+          bestDx = dxM;
+          bestDy = dyM;
+        }
+      }
+      if (bestLm) {
+        if (bestM < 35) {
+          nearHint = ` рядом с ориентиром «${bestLm.title}»`;
+        } else {
+          const rounded = Math.round(bestM / 10) * 10;
+          nearHint = `, ~${rounded} м ${compassDirection(bestDx, bestDy)} от «${bestLm.title}»`;
+        }
+      }
+    }
+    const locSentence = `Район «${distInfo.name}» (${groupInfo.name})${nearHint}.`;
+    if (!place.description.includes(distInfo.name)) {
+      place.description = hasCustomDesc
+        ? `${place.description} ${locSentence}`
+        : `${locSentence} ${place.description}`;
+    }
+  }
+
+  return places;
 }
 
 export function countByCategory(places: Place[]): Record<CategoryKey, number> {

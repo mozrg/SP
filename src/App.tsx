@@ -9,8 +9,8 @@ import {
   matchPickupWithTrail,
 } from './lib/pickup';
 import { FLOOR_LOOKUP, loadIndoorFound, saveIndoorFound } from './data/locations';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanelLeftOpen, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { PanelLeftOpen, RefreshCw, X } from 'lucide-react';
 import rawPlaces from './data/places.json';
 import {
   ALL_CATEGORY_KEYS,
@@ -20,7 +20,7 @@ import {
   type CategoryKey,
   type GroupId,
 } from './data/categories';
-import { DISTRICTS, type DistrictId } from './data/districts';
+import { DISTRICT_BY_ID, DISTRICTS, getDistrictRoman, type DistrictId } from './data/districts';
 import {
   buildCatalog,
   countByCategory,
@@ -56,6 +56,8 @@ const REWARD_NAMES: Record<string, string> = {
   'parcel-retry': 'потерянная посылка',
   'small-reward': 'шар, ящик или сундук',
   'task-reward': 'завершённое задание',
+  'banner-reward': 'награда за событие',
+  'loot-reward': 'награда',
   'lock-reward': 'сейф',
   'puzzle-reward': 'головоломка',
   cache: 'тайник',
@@ -128,9 +130,10 @@ export default function App() {
   const mapApiRef = useRef<MapApi | null>(null);
 
   const [selectedDistrictId, setSelectedDistrictId] = useState<DistrictId | null>(null);
+  const [districtCardOpen, setDistrictCardOpen] = useState(false);
   const [districtFocusRequest, setDistrictFocusRequest] = useState<DistrictFocusRequest | null>(null);
   const districtFocusTokenRef = useRef(0);
-  const [onlyDistrict, setOnlyDistrict] = useState(false);
+  const [onlyDistrict, setOnlyDistrict] = useState(true);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
@@ -287,8 +290,12 @@ export default function App() {
         const px = Number(x);
         const py = Number(y);
         const pickupFloorId = parts[4] || null;
-        const prevX = parts[5] ? Number(parts[5]) : undefined;
-        const prevY = parts[6] ? Number(parts[6]) : undefined;
+        const trail: Array<[number, number]> = [];
+        for (let i = 5; i + 1 < parts.length; i += 2) {
+          const tx = Number(parts[i]);
+          const ty = Number(parts[i + 1]);
+          if (Number.isFinite(tx) && Number.isFinite(ty)) trail.push([tx, ty]);
+        }
         const now = Date.now();
         const floorInfo = pickupFloorId ? FLOOR_LOOKUP[pickupFloorId] : null;
         if (floorInfo?.location.kind === 'sewer') {
@@ -299,8 +306,8 @@ export default function App() {
             px,
             py,
             pickupFloorId,
-            prevX,
-            prevY,
+            trail,
+            undefined,
             { found: indoorFound, recentFound: recentIndoor },
           );
           if (indoorHit) {
@@ -321,7 +328,7 @@ export default function App() {
           }
         }
         const recent = collectRecentIds(recentFoundRef.current, now);
-        const place = matchPickupWithTrail(CATALOG, category, px, py, prevX, prevY, {
+        const place = matchPickupWithTrail(CATALOG, category, px, py, trail, undefined, {
           found,
           recentFound: recent,
         });
@@ -370,7 +377,8 @@ export default function App() {
 
   const clearDistrict = useCallback(() => {
     setSelectedDistrictId(null);
-    setOnlyDistrict(false);
+    setDistrictCardOpen(false);
+    setOnlyDistrict(true);
     setResetRequest((value) => value + 1);
   }, []);
 
@@ -382,11 +390,13 @@ export default function App() {
       }
       setSelectedId(null);
       setSelectedDistrictId(districtId);
-      setOnlyDistrict(false);
+      // По умолчанию сразу скрываем метки других районов, чтобы удобно лутать выбранный квартал.
+      setOnlyDistrict(true);
+      setDistrictCardOpen(isDesktop);
       setMobilePanel(null);
       flyToDistrict(districtId);
     },
-    [clearDistrict, flyToDistrict, selectedDistrictId],
+    [clearDistrict, flyToDistrict, isDesktop, selectedDistrictId],
   );
 
   const handleSelectDistrictFromMap = useCallback(
@@ -405,8 +415,7 @@ export default function App() {
   useEffect(() => {
     const resume = () => {
       setSelectedId(null);
-      setSelectedDistrictId(null);
-      setOnlyDistrict(false);
+      setDistrictCardOpen(false);
     };
     window.addEventListener('atlas-follow', resume);
     return () => window.removeEventListener('atlas-follow', resume);
@@ -452,10 +461,14 @@ export default function App() {
   );
 
   const handleCloseCard = useCallback(() => {
-    if (selectedId === null) return;
-    setSelectedId(null);
-    if (selectedDistrictId !== null) flyToDistrict(selectedDistrictId);
-  }, [flyToDistrict, selectedDistrictId, selectedId]);
+    if (selectedId !== null) {
+      setSelectedId(null);
+      return;
+    }
+    if (districtCardOpen) {
+      setDistrictCardOpen(false);
+    }
+  }, [districtCardOpen, selectedId]);
 
   const handleToggleFound = useCallback((id: number) => {
     setFound((previous) => {
@@ -598,7 +611,7 @@ export default function App() {
   // открыт, делаем карту и нижнюю панель инертными, чтобы фокус и чтение
   // с экрана не проваливались в перекрытые метки.
   useEffect(() => {
-    if (isDesktop || (!selectedPlace && selectedDistrictId === null)) return;
+    if (isDesktop || (!selectedPlace && !districtCardOpen)) return;
     const mapShell = document.querySelector<HTMLElement>('.map-shell');
     const dock = document.querySelector<HTMLElement>('.mobile-dock');
     mapShell?.setAttribute('inert', '');
@@ -607,7 +620,7 @@ export default function App() {
       mapShell?.removeAttribute('inert');
       dock?.removeAttribute('inert');
     };
-  }, [isDesktop, selectedPlace, selectedDistrictId]);
+  }, [isDesktop, selectedPlace, districtCardOpen]);
 
   // ── Deep links: #p=123 ────────────────────────────────────────────────────
   const deepLinkHandledRef = useRef(false);
@@ -677,7 +690,8 @@ export default function App() {
 
       if (event.key === 'Escape') {
         if (event.defaultPrevented || anyDialogOpen) return;
-        if (selectedId !== null) handleCloseCard();
+        if (selectedId !== null) setSelectedId(null);
+        else if (districtCardOpen) setDistrictCardOpen(false);
         else if (selectedDistrictId !== null) clearDistrict();
         return;
       }
@@ -742,6 +756,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     clearDistrict,
+    districtCardOpen,
     focusSearch,
     handleCloseCard,
     handleHome,
@@ -847,7 +862,7 @@ export default function App() {
           showDistricts={showDistricts}
           restrictDistrictId={restrictDistrictId}
           sidebarOpen={isDesktop && !sidebarCollapsed}
-          detailOpen={selectedPlace !== null || selectedDistrictId !== null}
+          detailOpen={selectedPlace !== null || (selectedDistrictId !== null && districtCardOpen)}
           apiRef={mapApiRef}
           onSelectPlace={handleSelectFromMap}
           onToggleIndoorFound={handleToggleIndoorFound}
@@ -888,6 +903,35 @@ export default function App() {
           </div>
         )}
 
+        {selectedDistrictId && !selectedPlace && !districtCardOpen && (
+          <div
+            className="district-pill"
+            style={{ '--dc': DISTRICT_BY_ID[selectedDistrictId].color } as CSSProperties}
+          >
+            <button
+              type="button"
+              className="district-pill__main"
+              onClick={() => setDistrictCardOpen(true)}
+              title="Открыть сведения о районе и настройки фильтра"
+            >
+              <span className="district-pill__roman">{getDistrictRoman(selectedDistrictId)}</span>
+              <span className="district-pill__name">{DISTRICT_BY_ID[selectedDistrictId].name}</span>
+              <span className="district-pill__stat">
+                {formatCount(districtStats[selectedDistrictId].found)}/{formatCount(districtStats[selectedDistrictId].total)}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="district-pill__clear"
+              onClick={clearDistrict}
+              aria-label="Сбросить фильтр района и показать весь город"
+              title="Показать все районы"
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {selectedPlace && (
           <DetailCard
             place={selectedPlace}
@@ -900,17 +944,19 @@ export default function App() {
             onCopyLink={() => {
               void handleCopyLink(selectedPlace);
             }}
+            onSelectDistrict={(districtId) => handleToggleDistrict(districtId, false)}
           />
         )}
 
-        {selectedDistrictId && !selectedPlace && (
+        {selectedDistrictId && !selectedPlace && districtCardOpen && (
           <DistrictCard
             districtId={selectedDistrictId}
             total={districtStats[selectedDistrictId].total}
             foundCount={districtStats[selectedDistrictId].found}
             onlyDistrict={onlyDistrict}
             onToggleOnlyDistrict={handleToggleOnlyDistrict}
-            onClose={clearDistrict}
+            onCloseCard={() => setDistrictCardOpen(false)}
+            onClearDistrict={clearDistrict}
           />
         )}
 

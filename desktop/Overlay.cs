@@ -451,6 +451,8 @@ class Overlay : Form {
             if(edge) interaction.Press(now);
             using var frame = CaptureScreen(hint);
             var prompt = Prompt.Read(frame);
+            if(prompt != null) { lastPrompt = prompt; lastPromptAt = now; }
+            else if(edge && lastPrompt != null && now - lastPromptAt <= 350) prompt = lastPrompt;
             using var crop = CaptureScreen(map);
             var mini = Encode(crop);
             lastMini = mini;
@@ -534,15 +536,20 @@ class Overlay : Form {
         reading = true;
         int version = generation;
         try {
-            // Different feeds: right-side loot, top-center Cognito Pin heal banner, left pickups, centre banners.
-            foreach(var region in new[]{Feed(bounds),HudRegion(bounds,620,125,680,75),HudRegion(bounds,12,245,565,536),HudRegion(bounds,620,534,680,284)}) {
+            // Different feeds: right-side loot, top-center event/pin banner, left pickups, centre banners.
+            var topBanner = HudRegion(bounds,560,68,800,168);
+            var regions = new[]{Feed(bounds),topBanner,HudRegion(bounds,12,245,565,536),HudRegion(bounds,620,534,680,284)};
+            foreach(var region in regions) {
                 if(!bounds.Contains(region) || GetForegroundWindow()!=window ||
                    (Visible && WindowState != FormWindowState.Minimized && Bounds.IntersectsWith(region))) continue;
                 using var crop = CaptureScreen(region);
                 using var larger = region == Feed(bounds) ? new Bitmap(crop,580,600) : null;
                 var lines = await reader.Read(larger ?? crop);
                 if(IsDisposed || generation != version || GetForegroundWindow()!=window) return;
-                foreach(var category in LootReader.Rewards(lines).Distinct()) {
+                var foundCats = region == topBanner
+                    ? LootReader.TopBanner(lines, rewards.HasRecentLootOrBanner(now)).Concat(LootReader.Rewards(lines)).Distinct()
+                    : LootReader.Rewards(lines).Distinct();
+                foreach(var category in foundCats) {
                     Notice(category,mini,now);
                 }
             }
@@ -682,9 +689,9 @@ class Overlay : Form {
     }
 
     OpenCvSharp.Point? lastPosition, candidate;
-    string lastFloorId;
+    string lastFloorId, lastPrompt;
     byte[] lastMini;
-    long lastLocatedAt;
+    long lastLocatedAt, lastPromptAt;
     readonly List<(long time,OpenCvSharp.Point pos,string floorId)> trail = new List<(long,OpenCvSharp.Point,string)>();
     static double Distance(OpenCvSharp.Point a,OpenCvSharp.Point b) =>
         Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2));
@@ -703,13 +710,20 @@ class Overlay : Form {
     }
 
     void SendPickup(string key,OpenCvSharp.Point pt,string floorId,long started) {
-        var prev = TrailNear(started - 950, 850);
-        if(prev.HasValue && prev.Value.floorId == floorId) {
-            double dist = Distance(pt, prev.Value.pos);
-            if(dist >= 6 && dist <= 90) {
-                web.CoreWebView2.PostWebMessageAsString($"pickup:{key}:{pt.X}:{pt.Y}:{floorId ?? ""}:{prev.Value.pos.X}:{prev.Value.pos.Y}");
-                return;
+        var extra = new List<string>();
+        var anchor = pt;
+        foreach(var lag in new[] { 650L, 1450L }) {
+            var sample = TrailNear(started - lag, 500);
+            if(!sample.HasValue || sample.Value.floorId != floorId) continue;
+            double dist = Distance(anchor, sample.Value.pos);
+            if(dist >= 5 && Distance(pt, sample.Value.pos) <= 165) {
+                extra.Add($"{sample.Value.pos.X}:{sample.Value.pos.Y}");
+                anchor = sample.Value.pos;
             }
+        }
+        if(extra.Count > 0) {
+            web.CoreWebView2.PostWebMessageAsString($"pickup:{key}:{pt.X}:{pt.Y}:{floorId ?? ""}:{string.Join(":", extra)}");
+            return;
         }
         var pickupMsg = floorId != null
             ? $"pickup:{key}:{pt.X}:{pt.Y}:{floorId}"

@@ -726,3 +726,482 @@
   color: #f4d9a6;
   font-size: 12px;
 }
+
+/* ── Место под 5 кнопок (включая «Клавиши») в шапке оверлея ──────────────── */
+.overlay-mode .app > .topbar {
+  padding-right: 178px;
+}
+
+/* ── Компактная подсказка горячих клавиш в подвале листа и в диалоге ─────── */
+.sidebar__foot-keys {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8f9db5;
+  font: 500 9.5px/1 var(--font-mono);
+  white-space: nowrap;
+}
+
+.sidebar__foot-keys kbd,
+.sp-hotkeys kbd {
+  display: inline-block;
+  padding: 2px 5px;
+  border: 1px solid rgba(206, 166, 106, 0.36);
+  border-radius: 3px;
+  background: rgba(20, 29, 46, 0.92);
+  color: #f4dca8;
+  font: 600 10px/1.15 var(--font-mono);
+  white-space: nowrap;
+}
+
+.sp-hotkeys {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.sp-hotkeys__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 6px 0;
+  border-top: 1px solid rgba(206, 166, 106, 0.2);
+  color: #dfd7c7;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.sp-hotkeys__row span {
+  flex: 1;
+  min-width: 140px;
+}
+
+/* ── Плавающая плашка активного района для лута по районам ───────────────── */
+.district-pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 27;
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100% - 68px);
+  border: 1px solid color-mix(in srgb, var(--dc, #cea66a) 68%, rgba(255, 236, 198, 0.3));
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(20, 29, 46, 0.95), rgba(11, 17, 29, 0.96));
+  box-shadow: 0 6px 20px rgba(2, 5, 14, 0.72);
+  overflow: hidden;
+}
+
+.district-pill__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  background: transparent;
+  color: #f6ead4;
+  font: 600 11.5px/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.district-pill__main:hover {
+  background: rgba(206, 166, 106, 0.14);
+}
+
+.district-pill__roman {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid color-mix(in srgb, var(--dc, #cea66a) 72%, #fff 20%);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dc, #cea66a) 22%, #0e1624);
+  color: #fff2d4;
+  font: 500 10px/1 var(--font-display);
+}
+
+.district-pill__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.district-pill__stat {
+  flex: none;
+  color: #89e1d8;
+  font: 500 10.5px/1 var(--font-mono);
+}
+
+.district-pill__clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  border: 0;
+  border-left: 1px solid rgba(206, 166, 106, 0.24);
+  background: transparent;
+  color: #c7bfb0;
+  cursor: pointer;
+}
+
+.district-pill__clear:hover {
+  background: rgba(136, 61, 58, 0.55);
+  color: #fff;
+}
+
+@media (min-width: 900px) {
+  .district-pill {
+    top: 14px;
+    left: calc(var(--sidebar-w, 360px) + 26px);
+  }
+}
+
+/* ── Единый дизайн карточек метки и района (Silver Palace: сланец + латунь) ─ */
+.detail-card.sp-card {
+  border: 1px solid rgba(206, 166, 106, 0.56);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #162133 0%, #0e1522 100%);
+  background-image: linear-gradient(180deg, #162133 0%, #0e1522 100%);
+  box-shadow:
+    0 18px 46px rgba(2, 5, 16, 0.78),
+    inset 0 1px 0 rgba(255, 238, 200, 0.14);
+  color: #f4ead6;
+}
+
+.detail-card.sp-card::before,
+.detail-card.sp-card::after {
+  display: none;
+}
+
+.sp-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 9px;
+  border-bottom: 1px solid rgba(206, 166, 106, 0.2);
+}
+
+.sp-card__identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sp-card__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+
+.sp-card__icon img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(2, 5, 16, 0.85));
+}
+
+.sp-card__crest {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1.5px solid color-mix(in srgb, var(--dc, #cea66a) 72%, rgba(255, 240, 210, 0.3));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dc, #cea66a) 22%, #0e1624);
+  color: #fff3da;
+  font: 500 18px/1 var(--font-display);
+}
+
+.sp-card__titles {
+  min-width: 0;
+}
+
+.sp-card__kicker {
+  margin: 0;
+  color: #d6b173;
+  font: 700 10px/1.2 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sp-card__title {
+  margin: 2px 0 0;
+  color: #faf0dc;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.sp-card__sub {
+  margin: 2px 0 0;
+  color: #9ba8bf;
+  font: 400 10.5px/1.25 var(--font-mono);
+}
+
+.sp-card__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.sp-card__tool {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(206, 166, 106, 0.24);
+  border-radius: 5px;
+  background: rgba(14, 21, 34, 0.78);
+  color: #c8c1b2;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.sp-card__tool:hover {
+  border-color: rgba(232, 198, 134, 0.6);
+  background: rgba(206, 166, 106, 0.16);
+  color: #fff3da;
+}
+
+.sp-card__tool.is-active {
+  border-color: #e6c38b;
+  background: rgba(206, 166, 106, 0.24);
+  color: #ffe6b2;
+}
+
+.sp-card__tool--close:hover {
+  border-color: rgba(230, 127, 149, 0.55);
+  background: rgba(136, 61, 58, 0.58);
+  color: #fff;
+}
+
+.sp-card__body {
+  padding: 9px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.sp-card__district {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--dc, #cea66a) 48%, rgba(206, 166, 106, 0.25));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dc, #cea66a) 14%, rgba(16, 24, 38, 0.85));
+  color: #f6ead4;
+  font: 600 11px/1.1 var(--font-ui);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.sp-card__district:hover {
+  border-color: color-mix(in srgb, var(--dc, #cea66a) 80%, #ffe7b6);
+  background: color-mix(in srgb, var(--dc, #cea66a) 24%, rgba(22, 32, 50, 0.92));
+}
+
+.sp-card__district-roman {
+  color: #ffe4ae;
+  font-family: var(--font-display);
+  font-size: 11px;
+}
+
+.sp-card__district-group {
+  color: #9ba8bf;
+  font-weight: 500;
+}
+
+.sp-card__tag {
+  padding: 3px 6px;
+  border: 1px solid rgba(154, 168, 198, 0.18);
+  border-radius: 4px;
+  background: rgba(12, 18, 30, 0.72);
+  color: #a9b5cb;
+  font: 500 10.5px/1.1 var(--font-mono);
+}
+
+.sp-card__desc {
+  margin: 0;
+  color: #d4dce9;
+  font: 400 12.5px/1.48 var(--font-ui);
+}
+
+.sp-card__actions {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.sp-card__found {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 240, 206, 0.56);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f1d39a 0%, #cfa463 100%);
+  color: #161b26;
+  font: 700 12px/1 var(--font-ui);
+  cursor: pointer;
+  transition: filter 120ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.sp-card__found:hover {
+  filter: brightness(1.07);
+}
+
+.sp-card__found.is-found {
+  border-color: rgba(127, 220, 209, 0.56);
+  background: linear-gradient(180deg, rgba(127, 220, 209, 0.2), rgba(40, 92, 88, 0.28));
+  color: #a8f3e9;
+}
+
+.sp-card__found.is-found:hover {
+  filter: none;
+  background: linear-gradient(180deg, rgba(127, 220, 209, 0.28), rgba(40, 92, 88, 0.36));
+}
+
+.sp-card__copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgba(206, 166, 106, 0.32);
+  border-radius: 6px;
+  background: rgba(22, 31, 49, 0.85);
+  color: #ece1cb;
+  font: 600 11.5px/1 var(--font-ui);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.sp-card__copy:hover {
+  border-color: rgba(232, 198, 134, 0.65);
+  background: rgba(206, 166, 106, 0.16);
+}
+
+.sp-district__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sp-district__stats > div {
+  padding: 6px 8px;
+  border: 1px solid rgba(206, 166, 106, 0.18);
+  border-radius: 6px;
+  background: rgba(10, 15, 26, 0.72);
+}
+
+.sp-district__stats span {
+  display: block;
+  color: #93a1ba;
+  font: 500 10px/1.2 var(--font-ui);
+}
+
+.sp-district__stats strong {
+  display: block;
+  margin-top: 2px;
+  color: #faf0dc;
+  font: 600 15px/1.1 var(--font-mono);
+}
+
+.sp-district__bar {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.sp-district__bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--dc, #cea66a), #f3d9a6);
+}
+
+@media (max-width: 899px) {
+  .detail-card.sp-card {
+    top: auto;
+    right: 6px;
+    bottom: 6px;
+    left: 6px;
+    width: auto;
+    max-height: calc(100% - 14px);
+    padding-bottom: 0;
+    border-radius: 8px;
+  }
+
+  .overlay-mode .detail-card.sp-card {
+    right: 6px;
+    bottom: 6px;
+    left: 6px;
+    border-color: var(--brass, #cea66a);
+    border-radius: 6px;
+  }
+
+  .overlay-mode .sp-card__head {
+    padding: 8px 9px 7px;
+  }
+
+  .overlay-mode .sp-card__icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .overlay-mode .sp-card__icon img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .overlay-mode .sp-card__title {
+    font-size: 18px;
+  }
+
+  .overlay-mode .sp-card__body {
+    padding: 7px 9px 9px;
+    gap: 6px;
+  }
+
+  .overlay-mode .sp-card__desc {
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+
+  .overlay-mode .sp-card__found,
+  .overlay-mode .sp-card__copy {
+    height: 32px;
+    font-size: 11.5px;
+  }
+}

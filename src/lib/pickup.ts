@@ -19,6 +19,7 @@ export interface PickupMatchOptions<Id = number> {
 }
 
 const CHALLENGE_CATEGORIES = new Set(['puzzle', 'boss', 'adversary', 'commission', 'crisis']);
+const COMBAT_CHALLENGE_CATEGORIES = new Set(['boss', 'adversary', 'commission', 'crisis']);
 
 function findMatch(
   places: readonly Place[],
@@ -51,12 +52,16 @@ function findMatch(
       if (place.cat !== 'puzzle' || place.rawName !== 'Испытание с замком') continue;
     } else if (category === 'puzzle-reward') {
       if (place.cat !== 'puzzle') continue;
-    } else if (category === 'task-reward') {
+    } else if (category === 'task-reward' || category === 'banner-challenge') {
       if (!CHALLENGE_CATEGORIES.has(place.cat)) continue;
+    } else if (category === 'combat-challenge') {
+      if (!COMBAT_CHALLENGE_CATEGORIES.has(place.cat)) continue;
     } else if (category === 'task-chest') {
       if (place.cat !== 'chest') continue;
+    } else if (category === 'loot-collectible') {
+      if (place.cat !== 'chest' && place.cat !== 'balloon' && place.cat !== 'mailbox') continue;
     } else if (category === 'chest') {
-      // Chests unlocked by a puzzle or street challenge share a marker on the map.
+      // Chests unlocked by a puzzle share a marker on the map.
       if (place.cat !== 'chest' && place.cat !== 'puzzle') continue;
     } else if (category === 'nearby' || category === 'interact') {
       if (place.category.group === 'city' && place.cat !== 'observation') continue;
@@ -75,17 +80,21 @@ function findMatch(
     if (best && place !== best && !isTwin(best, place) && d < second) second = d;
   }
   const limit =
-    category === 'puzzle-reward' || category === 'task-reward' ? 48 :
-    category === 'balloon' || (category === 'small-reward' && best?.cat === 'balloon') ? 42 :
-    category === 'parcel-retry' ? 36 :
-    category === 'lost-package' || category === 'teleporter' ? 34 :
+    category === 'boss' || category === 'adversary' || category === 'crisis' ? 68 :
+    category === 'commission' || category === 'banner-challenge' ? 58 :
+    category === 'puzzle-reward' || category === 'task-reward' || category === 'combat-challenge' ? 52 :
+    category === 'balloon' || ((category === 'small-reward' || category === 'loot-collectible') && best?.cat === 'balloon') ? 48 :
+    category === 'parcel-retry' ? 38 :
+    category === 'lost-package' || category === 'teleporter' ? 36 :
     category === 'small-reward' && best?.cat === 'chest' ? 18 :
-    category === 'small-reward' ? 26 :
-    category === 'lock-reward' || category === 'cache' ? 26 :
+    category === 'small-reward' ? 28 :
+    category === 'loot-collectible' ? 30 :
+    category === 'lock-reward' ? 28 :
+    category === 'cache' ? 24 :
     category === 'interact' || category === 'nearby' ? 13 : 28;
   const margin = category === 'nearby' || category === 'interact'
     ? (distance <= 3 ? 3 : 5)
-    : (distance <= 4 ? 2.5 : 4);
+    : (distance <= 5 ? 2.5 : 4);
   if (!(distance <= limit && second - distance >= margin && best)) return null;
   if (!best.rawName && best.cat === 'puzzle') {
     const namedTwin = candidates.find(([place]) => place !== best && Boolean(place.rawName) && isTwin(best!, place))?.[0];
@@ -103,31 +112,75 @@ export function matchPickup(
   options?: PickupMatchOptions<number>,
 ) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (category === 'banner-reward') {
+    // Center "Получено" + loot banner: check an adjacent safe first, then any street
+    // clearance/challenge/puzzle (Зачистка, Сильный противник, Поручение, Угроза, Головоломка),
+    // and finally a chest.
+    return (
+      findMatch(places, 'lock-reward', x, y, options) ??
+      findMatch(places, 'banner-challenge', x, y, options) ??
+      findMatch(places, 'task-chest', x, y, options)
+    );
+  }
+  if (category === 'loot-reward') {
+    // Unclassified live Coins+Reputation feed (fast-pressed chest, balloon, mailbox, or event).
+    return (
+      findMatch(places, 'loot-collectible', x, y, options) ??
+      findMatch(places, 'banner-challenge', x, y, options)
+    );
+  }
   const hit = findMatch(places, category, x, y, options);
-  if (hit || category !== 'task-reward') return hit;
-  // Combat encounters and hostage rescues finish with a task checkmark and can award a chest marker.
-  return findMatch(places, 'task-chest', x, y, options);
+  if (hit) return hit;
+  if (category === 'task-reward') {
+    // Combat encounters and hostage rescues finish with a task checkmark and can award a chest marker.
+    return findMatch(places, 'task-chest', x, y, options);
+  }
+  if (category === 'chest') {
+    // Opening the spawned reward chest of a street combat clearance / strong adversary / commission.
+    return findMatch(places, 'combat-challenge', x, y, options);
+  }
+  return null;
+}
+
+function buildSamplePath(x: number, y: number, trail?: ReadonlyArray<[number, number]>): Array<[number, number]> {
+  const samples: Array<[number, number]> = [[x, y]];
+  if (!trail || trail.length === 0) return samples;
+  let prevX = x;
+  let prevY = y;
+  for (const [tx, ty] of trail) {
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+    samples.push([(prevX + tx) / 2, (prevY + ty) / 2]);
+    samples.push([tx, ty]);
+    prevX = tx;
+    prevY = ty;
+  }
+  return samples;
 }
 
 /**
- * Сначала ищет по текущей точке сбора, а при беге — также проверяет середину и
- * точку на ~1 сек раньше из буфера траектории (prevX, prevY).
+ * Сначала ищет по текущей точке сбора, а при беге или верхом — проверяет точки
+ * вдоль траектории движения за последние ~1,5 сек.
  */
 export function matchPickupWithTrail(
   places: readonly Place[],
   category: string,
   x: number,
   y: number,
-  prevX?: number,
+  trailOrPrevX?: number | ReadonlyArray<[number, number]>,
   prevY?: number,
   options?: PickupMatchOptions<number>,
 ): Place | null {
-  const direct = matchPickup(places, category, x, y, options);
-  if (direct) return direct;
-  if (!Number.isFinite(prevX) || !Number.isFinite(prevY)) return null;
-  const mid = matchPickup(places, category, (x + prevX!) / 2, (y + prevY!) / 2, options);
-  if (mid) return mid;
-  return matchPickup(places, category, prevX!, prevY!, options);
+  const trail: ReadonlyArray<[number, number]> | undefined = Array.isArray(trailOrPrevX)
+    ? trailOrPrevX
+    : typeof trailOrPrevX === 'number' && typeof prevY === 'number'
+      ? [[trailOrPrevX, prevY]]
+      : undefined;
+  const opts = Array.isArray(trailOrPrevX) ? (prevY as unknown as PickupMatchOptions<number> | undefined) : options;
+  for (const [sx, sy] of buildSamplePath(x, y, trail)) {
+    const hit = matchPickup(places, category, sx, sy, opts);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 export function hasNearbyIndoorPoint(
@@ -169,7 +222,7 @@ function findIndoorMatch(
       if (pt.cat !== 'chest') continue;
     } else if (category === 'puzzle-reward' || category === 'lock-reward') {
       if (pt.cat !== 'puzzle') continue;
-    } else if (category === 'task-reward') {
+    } else if (category === 'task-reward' || category === 'banner-challenge') {
       if (pt.cat !== 'puzzle' && pt.cat !== 'boss') continue;
     } else if (category === 'task-chest') {
       if (pt.cat !== 'chest') continue;
@@ -194,10 +247,11 @@ function findIndoorMatch(
   for (const [pt, d] of candidates) {
     if (best && pt !== best && d < second) second = d;
   }
-  const limit = category === 'puzzle-reward' || (category === 'task-reward' && best?.cat === 'boss') ? 48 :
-    category === 'teleporter' || category === 'lost-package' || category === 'parcel-retry' ? 32 :
+  const limit = category === 'boss' ? 62 :
+    category === 'puzzle-reward' || ((category === 'task-reward' || category === 'banner-challenge') && best?.cat === 'boss') ? 54 :
+    category === 'teleporter' || category === 'lost-package' || category === 'parcel-retry' ? 34 :
     category === 'small-reward' ? 18 :
-    category === 'interact' || category === 'nearby' ? 16 : 26;
+    category === 'interact' || category === 'nearby' ? 16 : 28;
   return distance <= limit && second - distance >= (distance <= 4 ? 2 : 3.5) ? best : null;
 }
 
@@ -210,9 +264,23 @@ export function matchIndoorPickup(
   options?: PickupMatchOptions<string>,
 ): IndoorPoint | null {
   if (!Number.isFinite(x) || !Number.isFinite(y) || points.length === 0) return null;
+  if (category === 'banner-reward') {
+    return (
+      findIndoorMatch(points, 'banner-challenge', x, y, activeFloorId, options) ??
+      findIndoorMatch(points, 'task-chest', x, y, activeFloorId, options)
+    );
+  }
+  if (category === 'loot-reward') {
+    return (
+      findIndoorMatch(points, 'task-chest', x, y, activeFloorId, options) ??
+      findIndoorMatch(points, 'banner-challenge', x, y, activeFloorId, options)
+    );
+  }
   const hit = findIndoorMatch(points, category, x, y, activeFloorId, options);
-  if (hit || category !== 'task-reward') return hit;
-  return findIndoorMatch(points, 'task-chest', x, y, activeFloorId, options);
+  if (hit) return hit;
+  if (category === 'task-reward') return findIndoorMatch(points, 'task-chest', x, y, activeFloorId, options);
+  if (category === 'chest') return findIndoorMatch(points, 'boss', x, y, activeFloorId, options);
+  return null;
 }
 
 export function matchIndoorPickupWithTrail(
@@ -221,14 +289,19 @@ export function matchIndoorPickupWithTrail(
   x: number,
   y: number,
   activeFloorId?: string | null,
-  prevX?: number,
+  trailOrPrevX?: number | ReadonlyArray<[number, number]>,
   prevY?: number,
   options?: PickupMatchOptions<string>,
 ): IndoorPoint | null {
-  const direct = matchIndoorPickup(points, category, x, y, activeFloorId, options);
-  if (direct) return direct;
-  if (!Number.isFinite(prevX) || !Number.isFinite(prevY)) return null;
-  const mid = matchIndoorPickup(points, category, (x + prevX!) / 2, (y + prevY!) / 2, activeFloorId, options);
-  if (mid) return mid;
-  return matchIndoorPickup(points, category, prevX!, prevY!, activeFloorId, options);
+  const trail: ReadonlyArray<[number, number]> | undefined = Array.isArray(trailOrPrevX)
+    ? trailOrPrevX
+    : typeof trailOrPrevX === 'number' && typeof prevY === 'number'
+      ? [[trailOrPrevX, prevY]]
+      : undefined;
+  const opts = Array.isArray(trailOrPrevX) ? (prevY as unknown as PickupMatchOptions<string> | undefined) : options;
+  for (const [sx, sy] of buildSamplePath(x, y, trail)) {
+    const hit = matchIndoorPickup(points, category, sx, sy, activeFloorId, opts);
+    if (hit) return hit;
+  }
+  return null;
 }

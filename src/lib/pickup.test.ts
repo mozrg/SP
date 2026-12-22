@@ -167,6 +167,28 @@ test('ignores long-ago found neighbors while absorbing recent duplicate toasts',
   ).toBe(1);
 });
 
+test('matches banner-reward for Contamination Clearance, fast safes, combat chests, and multi-point trail', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  // Exact screenshot coordinates (3152, 1682) right after clearing Зачистка заражённой области № 17!
+  const clearance = matchPickup(places, 'banner-reward', 3152, 1682);
+  expect(clearance?.id).toBe(53000011130403);
+  expect(clearance?.cat).toBe('boss');
+
+  // Fast-opened safe without explicit Safe prompt still matches Испытание с замком via banner-reward!
+  expect(matchPickup(places, 'banner-reward', 3876, 2426)?.rawName).toBe('Испытание с замком');
+
+  // Opening a combat-spawned reward chest near a Зачистка marks the combat event!
+  expect(matchPickup(places, 'chest', 3152, 1682)?.id).toBe(53000011130403);
+
+  // Unclassified live Coins+Reputation loot-reward marks a fast-opened chest or nearby challenge!
+  expect(matchPickup(places, 'loot-reward', 3152, 1682)?.id).toBe(53000011130403);
+
+  // Multi-point horse/sprint trail catches Lost Package #411002 even 85 px down the street!
+  expect(
+    matchPickupWithTrail(places, 'lost-package', 1665, 2895, [[1710, 2882], [1749, 2869]])?.id,
+  ).toBe(411002);
+});
+
 test('matches new challenge categories on task-reward and migrates legacy fake discoveries', () => {
   const places = buildCatalog(rawPlaces as RawPlaceRow[]);
   const adversary = places.find((p) => p.cat === 'adversary')!;

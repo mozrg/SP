@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { House, X } from 'lucide-react';
+import { House, MapPinned, X } from 'lucide-react';
 import {
   DISTRICT_BY_ID,
   DISTRICT_GROUPS,
@@ -14,17 +14,19 @@ interface DistrictCardProps {
   foundCount: number;
   onlyDistrict: boolean;
   onToggleOnlyDistrict: (value: boolean) => void;
-  onClose: () => void;
+  onCloseCard: () => void;
+  onClearDistrict: () => void;
 }
 
-/** Карточка выбранного района: описание, прогресс и фильтр меток. */
+/** Карточка выбранного района: описание, прогресс и режим лута по району. */
 export function DistrictCard({
   districtId,
   total,
   foundCount,
   onlyDistrict,
   onToggleOnlyDistrict,
-  onClose,
+  onCloseCard,
+  onClearDistrict,
 }: DistrictCardProps) {
   const cardRef = useRef<HTMLElement>(null);
   const district = DISTRICT_BY_ID[districtId];
@@ -41,44 +43,43 @@ export function DistrictCard({
   return (
     <aside
       ref={cardRef}
-      className="detail-card district-card"
+      className="detail-card district-card sp-card"
       aria-labelledby="district-title"
       tabIndex={-1}
-      style={{ '--cat-color': district.color } as CSSProperties}
+      style={{ '--cat-color': district.color, '--dc': district.color } as CSSProperties}
     >
-      <span className="detail-card__grabber" aria-hidden="true" />
-
-      <header className="detail-card__head district-card__head">
-        <div className="district-card__medallion" aria-hidden="true">
-          <span>{getDistrictRoman(district.id)}</span>
+      <header className="sp-card__head">
+        <div className="sp-card__identity">
+          <div className="sp-card__crest" aria-hidden="true">
+            {getDistrictRoman(district.id)}
+          </div>
+          <div className="sp-card__titles">
+            <p className="sp-card__kicker">
+              {group.name} · {group.side}
+            </p>
+            <h2 className="sp-card__title" id="district-title">
+              {district.name}
+            </h2>
+            <p className="sp-card__sub">{district.originalName}</p>
+          </div>
         </div>
-        <div className="detail-card__titles district-card__titles">
-          <p className="detail-card__category">
-            {group.name} · {group.side}
-          </p>
-          <h2 className="detail-card__title" id="district-title">
-            {district.name}
-          </h2>
-          <p className="detail-card__original">{district.originalName}</p>
+        <div className="sp-card__tools">
+          <button
+            type="button"
+            className="sp-card__tool sp-card__tool--close"
+            aria-label="Свернуть карточку района"
+            title="Свернуть карточку (Esc)"
+            onClick={onCloseCard}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
         </div>
-        <button
-          type="button"
-          className="icon-button district-card__close"
-          aria-label="Закрыть карточку района"
-          title="Закрыть (Esc)"
-          onClick={onClose}
-        >
-          <X size={19} aria-hidden="true" />
-        </button>
       </header>
 
-      <div className="detail-card__body">
-        <p className="district-card__tagline">{district.tagline}</p>
-        <p className="detail-card__description">{district.description}</p>
-
-        <div className="district-card__stats">
+      <div className="sp-card__body">
+        <div className="sp-district__stats">
           <div>
-            <span>Меток в районе</span>
+            <span>Меток</span>
             <strong>{formatCount(total)}</strong>
           </div>
           <div>
@@ -92,7 +93,7 @@ export function DistrictCard({
         </div>
 
         <div
-          className="progress-bar district-card__bar"
+          className="sp-district__bar"
           role="progressbar"
           aria-label={`Найдено в районе: ${formatPercent(foundCount, total)}`}
           aria-valuemin={0}
@@ -102,35 +103,29 @@ export function DistrictCard({
           <span style={{ width: `${Math.min(100, percent)}%` }} />
         </div>
 
-        <label className="district-card__scope">
-          <span className="district-card__scope-text">
-            <span className="district-card__scope-title">Только метки этого района</span>
-            <span className="district-card__scope-hint">Скрыть метки остальных кварталов</span>
-          </span>
-          <input
-            type="checkbox"
-            className="sr-only"
-            checked={onlyDistrict}
-            onChange={(event) => onToggleOnlyDistrict(event.target.checked)}
-          />
-          <span className="switch switch--gold" aria-hidden="true">
-            <span className="switch__thumb" />
-          </span>
-        </label>
+        <p className="sp-card__desc">{district.description}</p>
 
-        <div className="detail-card__actions district-card__actions">
-          <button type="button" className="found-button district-card__home" onClick={onClose}>
-            <span className="found-button__icon" aria-hidden="true">
-              <House size={15} />
-            </span>
-            <span>Показать весь город</span>
+        <div className="sp-card__actions">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={onlyDistrict}
+            className={`sp-card__found ${onlyDistrict ? 'is-found' : ''}`}
+            onClick={() => onToggleOnlyDistrict(!onlyDistrict)}
+          >
+            <MapPinned size={15} aria-hidden="true" />
+            <span>{onlyDistrict ? 'Только этот район · вкл' : 'Скрыть другие районы'}</span>
+          </button>
+          <button
+            type="button"
+            className="sp-card__copy"
+            onClick={onClearDistrict}
+            title="Вернуться ко всему городу и показать все районы"
+          >
+            <House size={14} aria-hidden="true" />
+            <span>Весь город</span>
           </button>
         </div>
-
-        <p className="detail-card__footnote">
-          Нажмите на метку внутри района, чтобы открыть её карточку. Границы кварталов показаны
-          по игровой карте и меткам сообщества.
-        </p>
       </div>
     </aside>
   );

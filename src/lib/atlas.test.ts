@@ -88,7 +88,7 @@ describe('каталог меток', () => {
     const seenIds = new Set<number>();
     for (const place of catalog) {
       expect(place.title.length).toBeGreaterThan(2);
-      expect(place.description.length).toBeGreaterThan(10);
+      expect(place.description.length).toBeGreaterThan(20);
       expect(place.sector).toMatch(/^[А-Я]-[1-4]$/);
       expect(place.ordinal).toBeGreaterThanOrEqual(1);
       expect(place.ordinal).toBeLessThanOrEqual(counts[place.cat]);

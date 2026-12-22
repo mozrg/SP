@@ -87,9 +87,20 @@ static class ReplayTests {
         tracker.Reset();
         tracker.Observe("chest",opened,430000);
         Check(431000,RewardSignals.Loot | RewardSignals.CompletedTask | RewardSignals.Banner,"chest",opened);
-        // Fast-opened safe where F was pressed before the Safe prompt finished fading in.
+        // Fast-opened safe or combat clearance (Зачистка) without explicit safe prompt emits banner-reward.
         tracker.Reset();
         Check(500000,RewardSignals.Banner);
-        Check(502000,RewardSignals.Loot,"lock-reward",moved);
+        Check(502000,RewardSignals.Loot,"banner-reward",moved);
+        // Live rising-edge Coins+Reputation without a banner/prompt falls back to loot-reward after 280ms.
+        tracker.Reset();
+        Check(600000,RewardSignals.None);
+        Check(600200,RewardSignals.Loot);
+        Check(600500,RewardSignals.Loot,"loot-reward",moved);
+        // Back-to-back chests reset showing when the second chest prompt appears.
+        tracker.Reset();
+        tracker.Observe("chest",first,700000);
+        Check(700200,RewardSignals.Loot,"chest",first);
+        tracker.Observe("chest",opened,700600);
+        Check(700800,RewardSignals.Loot,"chest",opened);
     }
 }

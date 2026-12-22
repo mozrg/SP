@@ -11,15 +11,22 @@ enum RewardSignals {
 // because the player can already be several roofs away when the feed appears.
 sealed class RewardTracker {
     string pending;
-    byte[] before, firstChest, previousRadar;
-    long expires, lastReceipt, lockBannerUntil, taskUntil, bannerUntil, previousTime, chestTime;
-    bool showing;
+    byte[] before, firstChest, previousRadar, pendingLootMini, pendingLootPrev;
+    long expires, lastReceipt, lockBannerUntil, taskUntil, bannerUntil, previousTime, chestTime, pendingLootAt;
+    bool showing, seenQuietLoot;
+
+    public bool HasRecentLootOrBanner(long now) =>
+        (lastReceipt > 0 && now - lastReceipt <= 3500) ||
+        bannerUntil > now ||
+        lockBannerUntil > now ||
+        pendingLootAt > 0;
 
     public void Reset() {
         pending = null;
-        before = firstChest = previousRadar = null;
+        before = firstChest = previousRadar = pendingLootMini = pendingLootPrev = null;
         showing = false;
-        lastReceipt = expires = lockBannerUntil = taskUntil = bannerUntil = previousTime = chestTime = 0;
+        seenQuietLoot = false;
+        lastReceipt = expires = lockBannerUntil = taskUntil = bannerUntil = previousTime = chestTime = pendingLootAt = 0;
     }
 
     public void Observe(string prompt,byte[] mini,long now) {
@@ -43,32 +50,54 @@ sealed class RewardTracker {
         if(now > expires) { pending = null; before = null; }
         bool loot = flags.HasFlag(RewardSignals.Loot);
         bool puzzle = flags.HasFlag(RewardSignals.Puzzle);
+        if(!loot) seenQuietLoot = true;
         // The objective tick can fade before the banner is fully opaque.
         if(loot && flags.HasFlag(RewardSignals.CompletedTask)) taskUntil = now+1000;
         if(flags.HasFlag(RewardSignals.Banner)) bannerUntil = now+1000;
         bool task = loot && taskUntil > now && bannerUntil > now;
-        // The safe opens in a fullscreen view. Remember any receipt banner so fast-opened
-        // safes still match lock-reward even if F was pressed before the Safe prompt faded in.
+        // Remember any center "Получено" banner for 7.5s so both safes and combat clearances
+        // (Зачистка, Сильный противник, Поручения, Устранение угрозы, Головоломки) match reliably.
         if(flags.HasFlag(RewardSignals.Banner)) lockBannerUntil = now+7500;
-        bool safeBanner = loot && lockBannerUntil > now;
+        bool receiptBanner = loot && lockBannerUntil > now;
         if(now - lastReceipt > 1100) showing = false;
         if(loot || puzzle || task) {
             lastReceipt = now;
             if(!showing) {
                 string category = puzzle ? "puzzle-reward" :
-                    pending == "safe" && safeBanner ? "lock-reward" :
+                    pending == "safe" && receiptBanner ? "lock-reward" :
                     pending == "chest" ? "chest" :
                     task ? "task-reward" :
-                    flags.HasFlag(RewardSignals.TenReputation) ? "small-reward" :
-                    safeBanner ? "lock-reward" : null;
-                // The coin and reputation rows can arrive before the objective tick.
+                    receiptBanner ? "banner-reward" :
+                    flags.HasFlag(RewardSignals.TenReputation) ? "small-reward" : null;
                 if(category != null) {
                     var location = category == "chest" ? before : mini;
                     pending = null;
                     before = null;
+                    pendingLootAt = 0;
+                    pendingLootMini = pendingLootPrev = null;
                     showing = true;
                     return (category,location,category == "chest" ? firstChest : previous);
                 }
+                // Live rising-edge Coins+Reputation without a prompt/banner (fast-opened chest,
+                // balloon, mailbox, or street event). Wait 280ms so Banner/Task/Puzzle can win first.
+                if(loot && seenQuietLoot && pendingLootAt == 0) {
+                    pendingLootAt = now;
+                    pendingLootMini = mini;
+                    pendingLootPrev = previous;
+                }
+            }
+        }
+        if(pendingLootAt > 0) {
+            if(showing) {
+                pendingLootAt = 0;
+                pendingLootMini = pendingLootPrev = null;
+            } else if(now - pendingLootAt >= 280) {
+                var loc = pendingLootMini ?? mini;
+                var fb = pendingLootPrev ?? previous;
+                pendingLootAt = 0;
+                pendingLootMini = pendingLootPrev = null;
+                showing = true;
+                return ("loot-reward", loc, fb);
             }
         }
         if(flags.HasFlag(RewardSignals.Parcel)) return ("lost-package",mini,previous);

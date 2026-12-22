@@ -223,6 +223,8 @@ export function MapView({
   const nearby = nearId != null && !found.has(nearId) ? placeById.get(nearId) : null;
   const followRef = useRef(overlay);
   const playerRef = useRef<L.LatLng | null>(null);
+  const everLocatedRef = useRef(false);
+  const prevAutoFloorRef = useRef<string | null>(null);
   const follow = useCallback((enabled: boolean) => {
     followRef.current = enabled;
     if (overlay && mapRef.current) mapRef.current.options.scrollWheelZoom = enabled ? 'center' : true;
@@ -230,7 +232,7 @@ export function MapView({
     setFollowing(enabled);
     const map = mapRef.current;
     if (enabled && map && playerRef.current)
-      map.setView(playerRef.current, Math.max(2, map.getZoom()), { animate: false });
+      map.setView(playerRef.current, map.getZoom(), { animate: false });
   }, []);
   const showDistrictsRef = useRef(showDistricts);
   const selectedDistrictRef = useRef<DistrictId | null>(selectedDistrictId);
@@ -623,35 +625,42 @@ export function MapView({
       setNearId(near);
       setNearIndoorId(nextNearIndoor ?? null);
       const next = L.latLng(placeToLatLng({ fx: x / 6144, fy: y / 4096 }));
-      const first = !playerRef.current;
+      const firstEver = !everLocatedRef.current;
+      everLocatedRef.current = true;
       playerRef.current = next;
       player.setLatLng(next).addTo(map);
+      const prevFloorId = prevAutoFloorRef.current;
+      const nextFloorId = floorId && FLOOR_LOOKUP[floorId] ? floorId : null;
+      prevAutoFloorRef.current = nextFloorId;
       if (followRef.current) {
-        if (floorId && FLOOR_LOOKUP[floorId]) {
+        if (nextFloorId) {
           autoFloorRef.current = true;
-          setActiveFloorId((prev) => (prev === floorId ? prev : floorId));
-        } else if (!floorId && autoFloorRef.current) {
+          setActiveFloorId((prev) => (prev === nextFloorId ? prev : nextFloorId));
+        } else if (!nextFloorId && autoFloorRef.current) {
           autoFloorRef.current = false;
           setActiveFloorId(null);
           setSelectedIndoor(null);
         }
       }
-      if (followRef.current && selectedRef.current === null && !selectedDistrictRef.current) {
-        const floorHit = floorId ? FLOOR_LOOKUP[floorId] : null;
+      if (followRef.current && selectedRef.current === null) {
+        const floorHit = nextFloorId ? FLOOR_LOOKUP[nextFloorId] : null;
+        const enteredBuilding = !prevFloorId && floorHit?.location.kind === 'building';
+        const exitedBuilding =
+          Boolean(prevFloorId && FLOOR_LOOKUP[prevFloorId]?.location.kind === 'building') && !nextFloorId;
+        const currentZoom = map.getZoom();
         const distance = map.project(map.getCenter()).distanceTo(map.project(next));
-        if (floorHit) {
-          const wantZoom = floorHit.location.kind === 'building'
-            ? Math.max(3.5, map.getZoom())
-            : Math.max(2, map.getZoom());
-          if (first || distance > 120 || Math.abs(map.getZoom() - wantZoom) > 0.4) {
-            map.setView(next, wantZoom, { animate: false });
-          } else if (distance > 1.3) {
-            map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
-          }
-        } else {
-          const targetZoom = first ? 2 : map.getZoom() > 3 ? 2 : map.getZoom();
-          if (first || distance > 180 || map.getZoom() > 3) map.setView(next, targetZoom, { animate: false });
-          else if (distance > 1.3) map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
+        // Уважаем масштаб, выбранный пользователем: меняем зум только один раз при первом
+        // определении позиции, при входе в здание или при выходе из него — но никогда на каждом кадре.
+        if (firstEver) {
+          map.setView(next, floorHit?.location.kind === 'building' ? 3.5 : 2, { animate: false });
+        } else if (enteredBuilding && currentZoom < 3.25) {
+          map.setView(next, 3.5, { animate: false });
+        } else if (exitedBuilding && currentZoom > 3) {
+          map.setView(next, 2, { animate: false });
+        } else if (distance > 180) {
+          map.setView(next, currentZoom, { animate: false });
+        } else if (distance > 1.3) {
+          map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
         }
       }
       window.clearTimeout(positionTimeout);
