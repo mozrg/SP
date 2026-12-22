@@ -439,14 +439,13 @@
   align-items: center;
   justify-content: center;
   overflow: visible;
-  border: 1.5px solid #d8c39d;
+  border: none;
   border-radius: 50%;
-  background: linear-gradient(180deg, #2a388c 0%, #101844 100%);
-  box-shadow: 0 2px 8px rgba(2, 4, 20, 0.55);
+  background: transparent;
+  box-shadow: none;
   transition:
-    box-shadow 170ms ease,
-    opacity 200ms ease,
-    filter 200ms ease;
+    opacity 180ms ease,
+    filter 180ms ease;
 }
 
 .sp-marker:hover,
@@ -458,26 +457,27 @@
    Leaflet двигает её через inline transform: translate3d(x, y, 0), а отдельное
    свойство scale перемножается с этим сдвигом и «уводит» иконку от курсора. */
 .sp-marker:hover .sp-marker__img {
-  transform: scale(1.14);
+  transform: scale(1.16);
 }
 
 .sp-marker:focus-visible {
   outline: none;
-  box-shadow:
-    0 0 0 3px var(--focus-ring),
-    0 0 0 6px rgba(6, 9, 34, 0.85),
-    0 0 20px rgba(243, 217, 166, 0.5);
+  box-shadow: 0 0 0 2.5px var(--focus-ring);
 }
 
 .sp-marker__img {
   display: block;
-  width: 64%;
-  height: 64%;
+  width: 96%;
+  height: 96%;
   object-fit: contain;
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
-  transition: transform 170ms var(--ease-out);
+  filter: drop-shadow(0 2px 3px rgba(2, 5, 16, 0.88)) drop-shadow(0 0 1px rgba(2, 5, 16, 0.92));
+  transition:
+    transform 160ms var(--ease-out),
+    filter 160ms ease,
+    opacity 180ms ease;
 }
 
 .sp-marker__label {
@@ -523,19 +523,19 @@
 
 .sp-marker::after {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 18px;
-  height: 18px;
-  border: 1.5px solid #0a1036;
+  top: -3px;
+  right: -3px;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid #09131c;
   border-radius: 50%;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.6l4.2 4.2L19 7.2' fill='none' stroke='%23051a14' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-      center / 10px 10px no-repeat,
-    linear-gradient(180deg, #b4ecd8, #7ed8b7);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.6l4.2 4.2L19 7.2' fill='none' stroke='%23051a14' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / 9px 9px no-repeat,
+    linear-gradient(180deg, #b8f1dc, #76d7b4);
   box-shadow:
-    0 2px 6px rgba(2, 4, 22, 0.5),
-    0 0 10px rgba(128, 215, 182, 0.45);
+    0 1px 4px rgba(2, 4, 22, 0.65),
+    0 0 8px rgba(128, 215, 182, 0.45);
   pointer-events: none;
   opacity: 0;
   scale: 0.55;
@@ -545,16 +545,9 @@
   content: '';
 }
 
-.sp-marker.is-found {
-  border-color: rgba(154, 166, 200, 0.42);
-  box-shadow:
-    0 2px 7px rgba(2, 4, 24, 0.52),
-    0 0 0 1.5px rgba(5, 8, 28, 0.72);
-}
-
 .sp-marker.is-found .sp-marker__img {
-  opacity: 0.36;
-  filter: saturate(0.42) brightness(0.9);
+  opacity: 0.42;
+  filter: saturate(0.32) brightness(0.86) drop-shadow(0 1px 2px rgba(2, 5, 16, 0.8));
 }
 
 .sp-marker.is-found::after {
@@ -564,10 +557,10 @@
 
 .sp-marker.is-selected::before {
   position: absolute;
-  inset: -3px;
+  inset: -4px;
   border: 1.5px solid #ffe7b6;
   border-radius: 50%;
-  box-shadow: 0 0 14px rgba(255, 231, 182, 0.55);
+  box-shadow: 0 0 14px rgba(255, 231, 182, 0.65);
   pointer-events: none;
   animation: pin-pulse 1.9s ease-out infinite;
   content: '';

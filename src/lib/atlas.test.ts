@@ -27,38 +27,41 @@ const catalog = buildCatalog(rows);
 const counts = countByCategory(catalog);
 
 const EXPECTED_COUNTS = {
-  chest: 365,
+  chest: 308,
   'gold-mistletoe': 89,
   'can-conch': 77,
   'electrified-core': 74,
   whitesand: 81,
   'cognito-sand': 82,
-  'lost-package': 148,
+  'lost-package': 145,
   ounce: 1,
-  document: 54,
+  document: 49,
   teleporter: 20,
-  dungeon: 12,
-  boss: 4,
-  shop: 1,
+  dungeon: 5,
+  boss: 46,
+  shop: 43,
   landmark: 19,
-  observation: 83,
+  observation: 129,
   balloon: 27,
   mailbox: 64,
-  puzzle: 172,
+  puzzle: 152,
   record: 37,
   story: 14,
+  adversary: 12,
+  commission: 16,
+  crisis: 4,
 } as const;
 
 describe('каталог меток', () => {
-  it('содержит 1424 метки в городе и 20 категорий', () => {
-    expect(catalog).toHaveLength(1424);
-    expect(CATEGORIES).toHaveLength(20);
-    expect(Object.keys(counts)).toHaveLength(20);
+  it('содержит 1494 метки в городе и 23 категории', () => {
+    expect(catalog).toHaveLength(1494);
+    expect(CATEGORIES).toHaveLength(23);
+    expect(Object.keys(counts)).toHaveLength(23);
   });
 
   it('количество меток в каждой категории совпадает с очищенным набором', () => {
     expect(counts).toEqual(EXPECTED_COUNTS);
-    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(1424);
+    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(1494);
   });
 
   it('не содержит меток за пределами города (в воде)', () => {
@@ -66,12 +69,12 @@ describe('каталог меток', () => {
     expect(outside).toEqual([]);
   });
 
-  it('категории покрывают индексы 0–19 без пропусков и дублей', () => {
+  it('категории покрывают индексы 0–22 без пропусков и дублей', () => {
     const indices = CATEGORIES.map((category) => category.sourceIndex).sort((a, b) => a - b);
-    expect(indices).toEqual(Array.from({ length: 20 }, (_, index) => index));
-    expect(new Set(CATEGORIES.map((category) => category.key)).size).toBe(20);
-    expect(ALL_CATEGORY_KEYS).toHaveLength(20);
-    expect(DEFAULT_ACTIVE_KEYS).toHaveLength(17);
+    expect(indices).toEqual(Array.from({ length: 23 }, (_, index) => index));
+    expect(new Set(CATEGORIES.map((category) => category.key)).size).toBe(23);
+    expect(ALL_CATEGORY_KEYS).toHaveLength(23);
+    expect(DEFAULT_ACTIVE_KEYS).toHaveLength(19);
   });
 
   it('группы ссылаются только на существующие категории', () => {
@@ -97,7 +100,7 @@ describe('каталог меток', () => {
       expect(seenIds.has(place.id)).toBe(false);
       seenIds.add(place.id);
     }
-    expect(seenIds.size).toBe(1424);
+    expect(seenIds.size).toBe(1494);
   });
 
   it('локализует именованные места и нумерует остальные метки', () => {
@@ -111,8 +114,8 @@ describe('каталог меток', () => {
 
     const chests = catalog.filter((place) => place.cat === 'chest');
     expect(chests[0].ordinal).toBe(1);
-    expect(chests[0].title).toBe('Сундук № 1');
-    expect(chests.at(-1)?.ordinal).toBe(365);
+    expect(chests[0].title).toMatch(/сундук № 1$/i);
+    expect(chests.at(-1)?.ordinal).toBe(308);
 
     const pin = catalog.find((place) => place.cat === 'teleporter');
     expect(pin?.title).toMatch(/^Когнито-пин № \d+$/);
@@ -132,9 +135,8 @@ describe('поиск', () => {
   });
 
   it('находит метку по номеру категории', () => {
-    const results = searchPlaces(catalog, 'сундук 5');
-    expect(results[0].title).toBe('Сундук № 5');
-    expect(results[0].cat).toBe('chest');
+    expect(searchPlaces(catalog, 'сундук 5')[0].title).toMatch(/сундук № 5$/i);
+    expect(searchPlaces(catalog, 'сундук 5')[0].cat).toBe('chest');
   });
 
   it('ищет по русским и английским названиям, алиасам и подсказкам', () => {
@@ -149,7 +151,7 @@ describe('поиск', () => {
     expect(searchPlaces(catalog, 'river')[0].title).toBe('Констебулярия Ривер');
     expect(searchPlaces(catalog, 'джелато')[0].title).toBe("Gelato & Chill");
     expect(searchPlaces(catalog, 'телепорт').every((place) => place.cat === 'teleporter')).toBe(true);
-    expect(searchPlaces(catalog, 'точка обзора')).toHaveLength(83);
+    expect(searchPlaces(catalog, 'уличные слухи')).toHaveLength(129);
   });
 
   it('возвращает пустой список для пустого или несуществующего запроса', () => {

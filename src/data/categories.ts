@@ -1,4 +1,4 @@
-export type GroupId = 'resources' | 'collectibles' | 'city';
+export type GroupId = 'resources' | 'collectibles' | 'challenges' | 'city';
 
 export type CategoryKey =
   | 'gold-mistletoe'
@@ -19,6 +19,9 @@ export type CategoryKey =
   | 'landmark'
   | 'dungeon'
   | 'boss'
+  | 'adversary'
+  | 'commission'
+  | 'crisis'
   | 'shop'
   | 'observation';
 
@@ -51,19 +54,24 @@ export interface Group {
 
 export const GROUPS: Group[] = [
   {
+    id: 'collectibles',
+    name: 'Находки и коллекции',
+    hint: 'Сундуки, головоломки, посылки, записки и шары',
+  },
+  {
+    id: 'challenges',
+    name: 'Испытания и события',
+    hint: 'Зачистки кварталов, боссы, кошмары и поручения',
+  },
+  {
     id: 'resources',
     name: 'Ресурсы',
     hint: 'Материалы для возвышения героев',
   },
   {
-    id: 'collectibles',
-    name: 'Находки и коллекции',
-    hint: 'Сундуки, посылки, документы и уличные мелочи',
-  },
-  {
     id: 'city',
     name: 'Город и ориентиры',
-    hint: 'Телепорты, здания, кошмары и испытания',
+    hint: 'Когнито-пины, магазины, здания и уличные слухи',
   },
 ];
 
@@ -303,12 +311,12 @@ export const CATEGORIES: Category[] = [
   {
     key: 'dungeon',
     sourceIndex: 10,
-    group: 'city',
+    group: 'challenges',
     name: 'Всеобщие кошмары',
     singular: 'Всеобщий кошмар',
     description:
       'Входы во Всеобщие кошмары — искажённые скверной пространства Дворцов разума. Внутри ждут загадки, сражения и печати скверны.',
-    color: '#b284eb',
+    color: '#9eaef2',
     aliases: ['подземелье', 'данж', 'кошмар', 'всеобщий кошмар', 'dungeon', 'nightmare', 'collective nightmare'],
     defaultOn: true,
     markerSize: 36,
@@ -316,15 +324,76 @@ export const CATEGORIES: Category[] = [
   {
     key: 'boss',
     sourceIndex: 11,
-    group: 'city',
-    name: 'Волны скверны',
-    singular: 'Волна скверны',
+    group: 'challenges',
+    name: 'Зачистка квартала',
+    singular: 'Зачистка квартала',
     description:
-      'Испытания «Волна скверны»: коснитесь шипа кощунства и удержите натиск врагов, пока идёт таймер.',
+      'Боевые события кварталов: зачистка заражённых областей, спасение заложников и волны скверны.',
     color: '#ea655b',
-    aliases: ['босс', 'волна скверны', 'испытание', 'corrupting tide', 'boss', 'tide'],
+    aliases: [
+      'босс',
+      'волна скверны',
+      'зачистка квартала',
+      'зачистка зараженной области',
+      'спасение заложников',
+      'испытание',
+      'borough blitz',
+      'contamination clearance',
+      'rescue hostages',
+      'corrupting tide',
+      'boss',
+      'tide',
+    ],
+    defaultOn: true,
+    markerSize: 36,
+  },
+  {
+    key: 'adversary',
+    sourceIndex: 20,
+    group: 'challenges',
+    name: 'Сильные противники',
+    singular: 'Сильный противник',
+    description:
+      'Особо опасные элитные противники и мировые боссы на улицах и площадях Сильвернии.',
+    color: '#e05b6d',
+    aliases: ['сильный противник', 'босс', 'элитный враг', 'мировой босс', 'perilous personage', 'powerful adversary', 'adversary'],
     defaultOn: true,
     markerSize: 37,
+  },
+  {
+    key: 'commission',
+    sourceIndex: 21,
+    group: 'challenges',
+    name: 'Случайные поручения',
+    singular: 'Случайное поручение',
+    description:
+      'Динамические городские испытания: поимка энергоклетки, побег кошек и королевский конный турнир.',
+    color: '#7ab4f0',
+    aliases: [
+      'случайное поручение',
+      'поимка энергоклетки',
+      'побег кошек',
+      'конный турнир',
+      'casual commissions',
+      'voltacell containment',
+      'feline breakout',
+      'royal equestrian tournament',
+    ],
+    defaultOn: true,
+    markerSize: 34,
+  },
+  {
+    key: 'crisis',
+    sourceIndex: 22,
+    group: 'challenges',
+    name: 'Устранение угрозы',
+    singular: 'Устранение угрозы',
+    description:
+      'Крупные городские операции: совместный патруль и особое реагирование.',
+    color: '#8aa8f2',
+    aliases: ['устранение угрозы', 'совместный патруль', 'особое реагирование', 'crisis resolved', 'joint patrol', 'special response'],
+    defaultOn: true,
+    markerSize: 35,
   },
   {
     key: 'shop',
@@ -333,24 +402,24 @@ export const CATEGORIES: Category[] = [
     name: 'Магазины',
     singular: 'Магазин',
     description:
-      'Торговые точки города, где можно купить еду, напитки и другие товары.',
+      'Кафе, рестораны, книжные, мебельные и другие торговые лавки Сильвернии.',
     color: '#ecc76c',
-    aliases: ['магазин', 'лавка', 'пиццерия', 'мороженое', 'shop', 'store'],
-    defaultOn: true,
-    markerSize: 35,
+    aliases: ['магазин', 'лавка', 'кафе', 'пиццерия', 'мороженое', 'shop', 'store'],
+    defaultOn: false,
+    markerSize: 34,
   },
   {
     key: 'observation',
     sourceIndex: 14,
     group: 'city',
-    name: 'Точки обзора',
-    singular: 'Точка обзора',
+    name: 'Уличные слухи',
+    singular: 'Уличный слух',
     description:
-      'Интерактивные точки, которые можно осмотреть способностью детектива «Осмотр». Иногда приносят небольшие награды и сведения о городе.',
+      'Точки осмотра и уличные слухи, раскрывающие детали жизни кварталов и приносящие небольшие награды.',
     color: '#77a7d9',
-    aliases: ['точка обзора', 'обзор', 'осмотр', 'наблюдение', 'слухи', 'observation', 'viewpoint', 'gossip'],
+    aliases: ['точка обзора', 'уличный слух', 'уличные слухи', 'обзор', 'осмотр', 'наблюдение', 'слухи', 'observation', 'viewpoint', 'streetside gossip', 'gossip'],
     defaultOn: false,
-    markerSize: 29,
+    markerSize: 30,
   },
 ];
 
@@ -363,8 +432,9 @@ export const CATEGORY_BY_SOURCE_INDEX: Record<number, Category> = Object.fromEnt
 );
 
 export const CATEGORIES_BY_GROUP: Record<GroupId, Category[]> = {
-  resources: CATEGORIES.filter((category) => category.group === 'resources'),
   collectibles: CATEGORIES.filter((category) => category.group === 'collectibles'),
+  challenges: CATEGORIES.filter((category) => category.group === 'challenges'),
+  resources: CATEGORIES.filter((category) => category.group === 'resources'),
   city: CATEGORIES.filter((category) => category.group === 'city'),
 };
 

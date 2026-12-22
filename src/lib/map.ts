@@ -41,7 +41,7 @@ export function placeToLatLng(place: Pick<Place, 'fx' | 'fy'>): LatLngTuple {
   return [(1 - place.fy) * WORLD_HEIGHT, place.fx * WORLD_WIDTH];
 }
 
-const ICON_VERSION = '2';
+const ICON_VERSION = '3';
 
 /** Ссылка на ассет из public/ с учётом base URL Vite. */
 export function assetUrl(path: string): string {

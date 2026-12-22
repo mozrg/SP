@@ -1,10 +1,15 @@
-import { discovery, mergeDiscoveries } from './discoveries';
+import { discovery, mergeDiscoveries, migrateLegacyDiscoveries, storeDiscoveries } from './discoveries';
 import { buildCatalog, type RawPlaceRow } from './atlas';
 import rawPlaces from '../data/places.json';
 import { expect, test } from 'vitest';
 import type { Place } from './atlas';
 import { LOCATION_BY_ID } from '../data/locations';
-import { hasNearbyIndoorPoint, isTwin, matchIndoorPickup, matchPickup } from './pickup';
+import {
+  hasNearbyIndoorPoint,
+  matchIndoorPickup,
+  matchPickup,
+  matchPickupWithTrail,
+} from './pickup';
 
 const make = (x: number, cat = 'chest') => ({ fx: x / 6144, fy: .5, cat } as Place);
 const one = make(200);
@@ -15,7 +20,7 @@ test('matches by category and distance', () => {
 });
 test('rejects uncertain locations', () => {
   expect(matchPickup([one, two], 'chest', 205, 2048)).toBeNull();
-  expect(matchPickup([one], 'chest', 200, 2070)).toBeNull();
+  expect(matchPickup([one], 'chest', 200, 2085)).toBeNull();
   expect(matchPickup([one], 'chest', NaN, 2048)).toBeNull();
 });
 
@@ -31,7 +36,7 @@ test('matches resources and rejects ambiguous generic interactions', () => {
   expect(matchPickup([resource, nearby], 'interact', 204, 2048)).toBeNull();
   expect(matchPickup([resource, nearby], 'whitesand', 204, 2048)).toBe(resource);
   expect(matchPickup([resource, nearby], 'interact', 200, 2048)).toBe(resource);
-  expect(matchPickup([resource], 'interact', 212, 2048)).toBeNull();
+  expect(matchPickup([resource], 'interact', 216, 2048)).toBeNull();
 });
 
 test('records an unlisted safe once, without inventing a nearby chest or an unnamed item', () => {
@@ -97,11 +102,14 @@ test('completion receipts match the wall mazes and lockboxes locally', () => {
   }
 });
 
-test('a late parcel notification cannot add a second marker as the player runs away', () => {
+test('a late parcel notification matches via trail without inventing a duplicate marker', () => {
   const places = buildCatalog(rawPlaces as RawPlaceRow[]);
   expect(matchPickup(places, 'parcel-retry', 1749, 2869)?.id).toBe(411002);
   expect(matchPickup(places, 'parcel-retry', 2422, 2842)?.id).toBe(1500401011);
-  expect(matchPickup(places, 'parcel-retry', 1726, 2878)).toBeNull();
+  // 28 px away still resolves the real parcel directly, and 45 px away resolves via trail fallback.
+  expect(matchPickup(places, 'parcel-retry', 1726, 2878)?.id).toBe(411002);
+  expect(matchPickup(places, 'parcel-retry', 1705, 2885)).toBeNull();
+  expect(matchPickupWithTrail(places, 'parcel-retry', 1705, 2885, 1749, 2869)?.id).toBe(411002);
   expect(discovery(places, 'parcel-retry', 1726, 2878)).toBeNull();
 });
 
@@ -138,12 +146,58 @@ test('matches underground sewer points and prioritizes active floor in stacked c
   expect(matchIndoorPickup(toroid.points, 'interact', cx + 2, cy - 1, '11601')).toBeNull();
 });
 
-test('prefers named cross-source puzzle twin for Grid Shutdown pairs within 20px', () => {
+test('collapsed Grid Shutdown puzzle keeps its canonical ID and Russian name', () => {
   const places = buildCatalog(rawPlaces as RawPlaceRow[]);
-  const unnamed = places.find((p) => p.id === 800111004)!;
-  const named = places.find((p) => p.id === 51000011241002)!;
-  expect(isTwin(unnamed, named)).toBe(true);
-  expect(matchPickup(places, 'puzzle-reward', 1988, 2752)?.id).toBe(51000011241002);
+  const grid = places.find((p) => p.id === 800111004)!;
+  expect(grid.rawName).toBe('Отключение сети');
+  expect(places.find((p) => p.id === 51000011241002)).toBeUndefined();
+  expect(matchPickup(places, 'puzzle-reward', 1988, 2752)?.id).toBe(800111004);
+});
+
+test('ignores long-ago found neighbors while absorbing recent duplicate toasts', () => {
+  const a = { ...make(300, 'chest'), id: 1 } as Place;
+  const b = { ...make(308, 'chest'), id: 2 } as Place;
+  // Without found state, standing at 305 is ambiguous between 300 and 308.
+  expect(matchPickup([a, b], 'chest', 305, 2048)).toBeNull();
+  // Once chest A was found long ago, collecting adjacent chest B resolves immediately!
+  expect(matchPickup([a, b], 'chest', 305, 2048, { found: new Set([1]) })?.id).toBe(2);
+  // If chest A was JUST found (<6s ago), repeated toast at 302 still returns A (absorbed, never jumps to B).
+  expect(
+    matchPickup([a, b], 'chest', 302, 2048, { found: new Set([1]), recentFound: new Set([1]) })?.id,
+  ).toBe(1);
+});
+
+test('matches new challenge categories on task-reward and migrates legacy fake discoveries', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  const adversary = places.find((p) => p.cat === 'adversary')!;
+  const commission = places.find((p) => p.cat === 'commission')!;
+  expect(matchPickup(places, 'task-reward', adversary.fx * 6144 + 8, adversary.fy * 4096)?.id).toBe(adversary.id);
+  expect(matchPickup(places, 'task-reward', commission.fx * 6144 + 8, commission.fy * 4096)?.id).toBe(commission.id);
+
+  // Simulate an old v1.2.x fake discovery sitting 18 px next to real lost-package #310006.
+  const realPkg = places.find((p) => p.id === 310006)!;
+  const fakeId = 100_000_000_000_001;
+  const fakeRow: RawPlaceRow = [fakeId, realPkg.category.sourceIndex, (realPkg.fx * 6144 + 18) / 6144, realPkg.fy];
+  const map = new Map<string, string>();
+  const origLocalStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => map.set(k, v),
+      removeItem: (k: string) => map.delete(k),
+    },
+  });
+  try {
+    storeDiscoveries([fakeRow]);
+    const res = migrateLegacyDiscoveries(places, new Set([fakeId]), new Set());
+    expect(res?.migrated).toBe(1);
+    expect(res?.found.has(310006)).toBe(true);
+    expect(res?.found.has(fakeId)).toBe(false);
+    expect(map.has('silvernia-discoveries:v1')).toBe(false);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: origLocalStorage });
+  }
 });
 
 test('matches sewer search caches, ounces, boss arenas and Cognito Pins in Meadow sewer', () => {

@@ -43,7 +43,7 @@ sealed class Interaction {
         if(key == null) return null;
         if(++misses == 1) disappeared = now;
         bool input = pressed > 0 && now - pressed < 3000;
-        if(misses < 3 || now - disappeared < (input ? 180 : 460)) return null;
+        if(misses < 2 || now - disappeared < (input ? 95 : 320)) return null;
         // An isolated feature match is too weak to infer a collection without input.
         Action result = null;
         if(input || seen >= 2 || key == "search") result = new Action { Key = key, Before = before, After = mini, Pressed = input };

@@ -32,35 +32,52 @@ export function MobileDock({
     else if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  const togglePanel = (next: Exclude<MobilePanel, null>) => {
+    if (panel === next) onClosePanel();
+    else onOpenPanel(next);
+  };
+
   return (
     <>
       <nav className="mobile-dock" aria-label="Инструменты карты">
-        <button type="button" className="mobile-dock__button" onClick={() => onOpenPanel('filters')}>
-          <SlidersHorizontal size={19} aria-hidden="true" />
+        <button
+          type="button"
+          className={`mobile-dock__button ${panel === 'filters' ? 'is-active' : ''}`}
+          aria-pressed={panel === 'filters'}
+          onClick={() => togglePanel('filters')}
+        >
+          <SlidersHorizontal size={17} aria-hidden="true" />
           <span>Фильтры</span>
         </button>
         <button
           type="button"
-          className={`mobile-dock__button ${districtSelected ? 'is-marked' : ''}`}
-          onClick={() => onOpenPanel('districts')}
+          className={`mobile-dock__button ${districtSelected ? 'is-marked' : ''} ${panel === 'districts' ? 'is-active' : ''}`}
+          aria-pressed={panel === 'districts'}
+          onClick={() => togglePanel('districts')}
         >
           <span className="mobile-dock__icon-wrap">
-            <MapIcon size={19} aria-hidden="true" />
+            <MapIcon size={17} aria-hidden="true" />
             {districtSelected && <span className="mobile-dock__dot" aria-hidden="true" />}
           </span>
           <span>Районы</span>
         </button>
         <button
           type="button"
-          className="mobile-dock__button mobile-dock__button--primary"
-          onClick={() => onOpenPanel('search')}
+          className={`mobile-dock__button mobile-dock__button--primary ${panel === 'search' ? 'is-active' : ''}`}
+          aria-pressed={panel === 'search'}
+          onClick={() => togglePanel('search')}
         >
-          <Search size={19} aria-hidden="true" />
+          <Search size={17} aria-hidden="true" />
           <span>Поиск</span>
         </button>
-        <button type="button" className="mobile-dock__button" onClick={() => onOpenPanel('favorites')}>
+        <button
+          type="button"
+          className={`mobile-dock__button ${panel === 'favorites' ? 'is-active' : ''}`}
+          aria-pressed={panel === 'favorites'}
+          onClick={() => togglePanel('favorites')}
+        >
           <span className="mobile-dock__icon-wrap">
-            <Bookmark size={19} aria-hidden="true" />
+            <Bookmark size={17} aria-hidden="true" />
             {favoritesCount > 0 && (
               <span className="mobile-dock__badge" aria-hidden="true">
                 {favoritesCount > 99 ? '99+' : favoritesCount}

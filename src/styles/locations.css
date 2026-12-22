@@ -24,9 +24,44 @@
 }
 
 .loc-pin--sewer {
-  border-color: #6fd3cc;
-  background: linear-gradient(180deg, rgba(16, 44, 54, 0.94), rgba(8, 22, 32, 0.96));
+  border: none;
+  background: transparent;
+  box-shadow: none;
   color: #93ebe3;
+}
+
+.loc-pin--sewer:hover,
+.loc-pin--sewer:focus-visible {
+  box-shadow: none;
+  filter: drop-shadow(0 0 7px rgba(137, 225, 216, 0.85));
+}
+
+.loc-pin__glyph--img {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.loc-pin__glyph--img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(2, 5, 18, 0.9));
+}
+
+.loc-pin__count {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border: 1px solid #6fd3cc;
+  border-radius: 7px;
+  background: #0b1b26;
+  color: #bff6ef;
+  font: 700 9px/11px var(--font-mono);
+  text-align: center;
 }
 
 .loc-pin:hover,
@@ -63,22 +98,23 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  border: 1.5px solid var(--cat-color, #89e1d8);
-  background: rgba(14, 21, 40, 0.94);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  border: none;
+  background: transparent;
+  box-shadow: none;
   cursor: pointer;
 }
 
 .indoor-marker img {
-  width: 76%;
-  height: 76%;
+  width: 96%;
+  height: 96%;
   object-fit: contain;
   pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(2, 5, 16, 0.9));
 }
 
 .indoor-marker.is-found {
-  opacity: 0.36;
-  filter: saturate(0.35);
+  opacity: 0.4;
+  filter: saturate(0.32);
 }
 
 .indoor-marker.is-other-floor {
@@ -87,11 +123,11 @@
 }
 
 .indoor-marker.is-other-floor:hover {
-  opacity: 0.8;
+  opacity: 0.82;
 }
 
 .indoor-marker.is-selected {
-  box-shadow: 0 0 0 2.5px #ffe7b6, 0 0 14px rgba(255, 231, 182, 0.55);
+  box-shadow: 0 0 0 2px #ffe7b6, 0 0 12px rgba(255, 231, 182, 0.6);
   z-index: 3500 !important;
 }
 

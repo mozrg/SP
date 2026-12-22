@@ -26,6 +26,8 @@ sealed class RewardTracker {
         if(prompt != "chest" && prompt != "search" && prompt != "safe") return;
         if(prompt == "chest") {
             if(pending != prompt || now - chestTime > 750) firstChest = mini;
+            // A fresh chest prompt after an earlier receipt means the player moved to another chest.
+            if(showing && now - lastReceipt >= 250) showing = false;
             chestTime = now;
         }
         if(prompt != pending || now > expires) lockBannerUntil = 0;

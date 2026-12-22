@@ -3,9 +3,11 @@ import { DEFAULT_ACTIVE_KEYS, type CategoryKey } from '../data/categories';
 import { sanitizeCategories, sanitizeIds } from './atlas';
 
 export const STORAGE_KEY = 'silvernia-atlas:v2';
+const NEW_DEFAULT_CATEGORIES: CategoryKey[] = ['adversary', 'commission', 'crisis'];
+const MIGRATION_KEY = 'silvernia-atlas:cat-mig-v3';
 
 export interface PersistedState {
-  version: 1;
+  version: 1 | 2;
   found: number[];
   favorites: number[];
   active: CategoryKey[];
@@ -56,6 +58,11 @@ export function loadSnapshot(validIds: ReadonlySet<number>, storage?: Storage): 
   if (!parsed || typeof parsed !== 'object') return fallback;
   const data = parsed as Record<string, unknown>;
   const active = sanitizeCategories(data.active);
+  const activeSet = new Set<CategoryKey>(active ?? fallback.active);
+  if (data.version === 1 && active && active.length > 0 && !store.getItem(MIGRATION_KEY)) {
+    for (const key of NEW_DEFAULT_CATEGORIES) activeSet.add(key);
+    try { store.setItem(MIGRATION_KEY, '1'); } catch { /* ignore */ }
+  }
   const migrate = (ids: unknown) => sanitizeIds(Array.isArray(ids)
     ? ids.map(id => typeof id === 'number' ? (aliases as Record<number, number>)[id] ?? id : id)
     : [], validIds);
@@ -63,7 +70,7 @@ export function loadSnapshot(validIds: ReadonlySet<number>, storage?: Storage): 
   return {
     found: new Set(migrate(data.found)),
     favorites: new Set(migrate(data.favorites)),
-    active: new Set(active ?? fallback.active),
+    active: activeSet,
     hideFound: data.hideFound === true,
   };
 }
@@ -84,7 +91,7 @@ export function saveSnapshot(
   if (!store) return false;
 
   const data: PersistedState = {
-    version: 1,
+    version: 2,
     found: [...snapshot.found].sort((a, b) => a - b),
     favorites: [...snapshot.favorites].sort((a, b) => a - b),
     active: [...snapshot.active],

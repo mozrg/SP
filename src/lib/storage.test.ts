@@ -41,12 +41,12 @@ class MemoryStorage implements Storage {
 const VALID_IDS = new Set([101, 102, 103]);
 
 describe('localStorage: прогресс исследования', () => {
-  it('по умолчанию включает 17 стартовых категорий и пустые отметки', () => {
+  it('по умолчанию включает 19 стартовых категорий и пустые отметки', () => {
     const snapshot = loadSnapshot(VALID_IDS, new MemoryStorage());
     expect(snapshot.found.size).toBe(0);
     expect(snapshot.favorites.size).toBe(0);
     expect([...snapshot.active]).toEqual(DEFAULT_ACTIVE_KEYS);
-    expect(snapshot.active.size).toBe(17);
+    expect(snapshot.active.size).toBe(19);
     expect(snapshot.hideFound).toBe(false);
   });
 
@@ -61,7 +61,7 @@ describe('localStorage: прогресс исследования', () => {
     expect(saveSnapshot(snapshot, storage)).toBe(true);
 
     const raw = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{}');
-    expect(raw.version).toBe(1);
+    expect(raw.version).toBe(2);
     expect(raw.found).toEqual([101, 102]);
     expect(raw.active).toEqual(['chest', 'teleporter']);
 
@@ -118,6 +118,22 @@ describe('localStorage: прогресс исследования', () => {
     const storage = new MemoryStorage();
     storage.failWrites = true;
     expect(saveSnapshot(createDefaultSnapshot(), storage)).toBe(false);
+  });
+
+  it('однократно включает новые категории испытаний при обновлении с версии 1', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({
+      version: 1,
+      found: [101],
+      favorites: [],
+      active: ['chest', 'boss'],
+      hideFound: false,
+    }));
+    const upgraded = loadSnapshot(VALID_IDS, storage);
+    expect([...upgraded.active]).toEqual(['chest', 'boss', 'adversary', 'commission', 'crisis']);
+    saveSnapshot({ ...upgraded, active: new Set(['chest']) }, storage, VALID_IDS);
+    const reloaded = loadSnapshot(VALID_IDS, storage);
+    expect([...reloaded.active]).toEqual(['chest']);
   });
 
   it('умеет работать без localStorage', () => {

@@ -41,6 +41,21 @@ export interface Place {
 }
 
 const GENERIC_RAW_NAMES = new Set(['Cognito Pin', 'Corrupting Tide']);
+const TYPED_PREFIX_NAMES = new Set([
+  'Обычный сундук',
+  'Изысканный сундук',
+  'Роскошный сундук',
+  'Праздничный сундук',
+  'Волна скверны',
+  'Зачистка заражённой области',
+  'Спасение заложников',
+  'Поимка энергоклетки',
+  'Побег кошек',
+  'Королевский конный турнир',
+  'Совместный патруль',
+  'Особое реагирование',
+  'Всеобщий кошмар',
+]);
 const SECTOR_COLUMNS = ['А', 'Б', 'В', 'Г', 'Д', 'Е'];
 const SECTOR_ROWS = 4;
 
@@ -96,7 +111,13 @@ export function buildCatalog(rows: RawPlaceRow[]): Place[] {
 
     const override = rawName ? PLACE_OVERRIDES[rawName] : undefined;
     const isGenericName = !rawName || GENERIC_RAW_NAMES.has(rawName);
-    const title = override?.title ?? (isGenericName ? `${category.singular} № ${ordinal}` : rawName);
+    const title = override?.title ?? (
+      isGenericName
+        ? `${category.singular} № ${ordinal}`
+        : TYPED_PREFIX_NAMES.has(rawName!)
+          ? `${rawName} № ${ordinal}`
+          : rawName!
+    );
     const subtitle = override && override.title !== rawName ? rawName : undefined;
     const description = override?.description ?? category.description;
     const titleNorm = normalizeText(title);
@@ -185,9 +206,10 @@ export function searchPlaces(places: Place[], query: string): Place[] {
     const subtitleTokens = place.subtitleNorm ? place.subtitleNorm.split(' ') : [];
 
     if (place.titleNorm === normalized) score = 0;
+    else if (place.subtitleNorm && place.subtitleNorm === normalized) score = 0.5;
     else if (place.titleNorm.startsWith(normalized)) score = 1;
+    else if (place.subtitleNorm && place.subtitleNorm.startsWith(normalized)) score = 1;
     else if (queryTokens.every((token) => titleTokens.includes(token))) score = 2;
-    else if (place.subtitleNorm && place.subtitleNorm.startsWith(normalized)) score = 2;
     else if (
       subtitleTokens.length > 0 &&
       queryTokens.every((token) => subtitleTokens.some((subtitleToken) => subtitleToken.startsWith(token)))
@@ -203,6 +225,9 @@ export function searchPlaces(places: Place[], query: string): Place[] {
 
   scored.sort((a, b) => {
     if (a.score !== b.score) return a.score - b.score;
+    if ((a.place.cat === 'landmark') !== (b.place.cat === 'landmark')) {
+      return a.place.cat === 'landmark' ? -1 : 1;
+    }
     if (a.place.catIndex !== b.place.catIndex) return a.place.catIndex - b.place.catIndex;
     return a.place.ordinal - b.place.ordinal;
   });

@@ -104,6 +104,8 @@ class Overlay : Form {
                 automatic = !automatic;
                 generation++;
                 lastLocatedAt = 0;
+                lastFloorId = null;
+                trail.Clear();
                 rewards.Reset();
                 interaction.Reset();
                 Status = automatic ? (inGame ? "Игра подключена" : "Ожидание игры") : "Пауза";
@@ -364,6 +366,8 @@ class Overlay : Form {
             rewards.Reset();
             generation++;
             lastLocatedAt = 0;
+            lastFloorId = null;
+            trail.Clear();
             lastWindow = window;
             lastPid = pid;
             inGame = false;
@@ -432,7 +436,7 @@ class Overlay : Form {
             bool edge = pressed && !down;
             down = pressed;
             if(now < nextFrame && !edge) return;
-            nextFrame = now+65;
+            nextFrame = now+50;
             var bounds = GameBounds(window);
             AlignOverlay(bounds);
             var hint = Hint(bounds);
@@ -449,30 +453,31 @@ class Overlay : Form {
             var prompt = Prompt.Read(frame);
             using var crop = CaptureScreen(map);
             var mini = Encode(crop);
+            lastMini = mini;
             if(GetForegroundWindow() != window) { interaction.Reset(); rewards.Reset(); return; }
             rewards.Observe(prompt,mini,now);
             var completed = interaction.Observe(prompt,mini,now);
             if(completed != null) ProcessAction(completed);
             if(now >= nextReward) {
-                nextReward = now+220;
+                nextReward = now+110;
                 var flags = DetectReward(bounds,CaptureScreen);
                 if(GetForegroundWindow() != window) { interaction.Reset(); rewards.Reset(); return; }
                 var reward = rewards.Read(flags,mini,now);
                 if(reward.category != null) Notice(reward.category,reward.mini,now,reward.fallback);
             }
             if(prompt == "interact" && reader?.Available == true && !identifying && now >= nextIdentify) {
-                nextIdentify = now+450;
+                nextIdentify = now+300;
                 Identify(frame,window);
             }
             if(prompt != null) Status = prompt == "chest" ? "Сундук рядом" :
                 prompt == "dialog" ? "Диалог рядом" : prompt == "search" ? "Тайник рядом" : "Действие рядом";
             else if(Status.EndsWith("рядом")) Status = "Игра подключена";
             if(now >= nextPosition && pending == 0) {
-                nextPosition = now+145;
+                nextPosition = now+110;
                 Locate(null,mini);
             }
             if(!reading && reader?.Available == true && now >= nextText) {
-                nextText = now+650;
+                nextText = now+300;
                 CheckLoot(window,bounds,mini,now);
             }
         } catch(Exception ex) {
@@ -677,15 +682,55 @@ class Overlay : Form {
     }
 
     OpenCvSharp.Point? lastPosition, candidate;
+    string lastFloorId;
+    byte[] lastMini;
     long lastLocatedAt;
+    readonly List<(long time,OpenCvSharp.Point pos,string floorId)> trail = new List<(long,OpenCvSharp.Point,string)>();
     static double Distance(OpenCvSharp.Point a,OpenCvSharp.Point b) =>
         Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2));
 
+    (OpenCvSharp.Point pos,string floorId)? TrailNear(long targetTime,long maxDeltaMs) {
+        (OpenCvSharp.Point pos,string floorId)? best = null;
+        long bestDelta = maxDeltaMs + 1;
+        for(int i = trail.Count - 1; i >= 0; i--) {
+            long d = Math.Abs(trail[i].time - targetTime);
+            if(d < bestDelta) {
+                bestDelta = d;
+                best = (trail[i].pos, trail[i].floorId);
+            }
+        }
+        return best;
+    }
+
+    void SendPickup(string key,OpenCvSharp.Point pt,string floorId,long started) {
+        var prev = TrailNear(started - 950, 850);
+        if(prev.HasValue && prev.Value.floorId == floorId) {
+            double dist = Distance(pt, prev.Value.pos);
+            if(dist >= 6 && dist <= 90) {
+                web.CoreWebView2.PostWebMessageAsString($"pickup:{key}:{pt.X}:{pt.Y}:{floorId ?? ""}:{prev.Value.pos.X}:{prev.Value.pos.Y}");
+                return;
+            }
+        }
+        var pickupMsg = floorId != null
+            ? $"pickup:{key}:{pt.X}:{pt.Y}:{floorId}"
+            : $"pickup:{key}:{pt.X}:{pt.Y}";
+        web.CoreWebView2.PostWebMessageAsString(pickupMsg);
+    }
+
     async void Locate(string key,byte[] bytes,byte[] after = null,byte[] fallback = null) {
+        long started = clock.ElapsedMilliseconds;
+        // Fast path: live reward notification while we already have a fresh (<320ms) tracked pose.
+        // Dispatches in <1ms without blocking on a redundant SIFT/NCC pass.
+        if(key != null && after == null && ReferenceEquals(bytes, lastMini) &&
+           lastPosition.HasValue && lastLocatedAt > 0 && started - lastLocatedAt <= 320 &&
+           !(key == "lost-package" && missedParcel.version == generation && started < missedParcel.until)) {
+            if(key == "lost-package") missedParcel = default;
+            SendPickup(key, lastPosition.Value, lastFloorId, started);
+            return;
+        }
         if(pending >= 6) { Report("Очередь распознавания заполнена"); return; }
         pending++;
         int version = generation;
-        long started = clock.ElapsedMilliseconds;
         var original = key == "lost-package" && missedParcel.version == version && started < missedParcel.until
             ? missedParcel.frame : null;
         try {
@@ -721,8 +766,11 @@ class Overlay : Form {
                     bool jump = floorId == null && lastPosition.HasValue && Distance(p,lastPosition.Value) > 150;
                     if(jump && !(candidate.HasValue && Distance(p,candidate.Value) < 40)) { candidate = p; return; }
                     lastPosition = p;
+                    lastFloorId = floorId;
                     candidate = null;
                     lastLocatedAt = clock.ElapsedMilliseconds;
+                    trail.Add((lastLocatedAt, p, floorId));
+                    while(trail.Count > 0 && lastLocatedAt - trail[0].time > 4000) trail.RemoveAt(0);
                 }
                 if(inGame && !Status.EndsWith("рядом")) {
                     if(position.HasValue) Status = "Позиция определена";
@@ -735,6 +783,15 @@ class Overlay : Form {
                     web.CoreWebView2.PostWebMessageAsString(msg);
                 }
                 return;
+            }
+            // If the minimap was briefly obscured (under a bridge / cutscene) when the pickup
+            // arrived, fall back to the freshest recent tracked position instead of dropping it.
+            if(!position.HasValue && after == null) {
+                var recent = TrailNear(started, 2200);
+                if(recent.HasValue) {
+                    position = recent.Value.pos;
+                    floorId = recent.Value.floorId;
+                }
             }
             if(!position.HasValue) {
                 // A parcel stays in the feed for about two seconds. Allow the
@@ -755,10 +812,7 @@ class Overlay : Form {
                 Report("Нет подтверждения · изменилось положение");
                 return;
             }
-            var pickupMsg = floorId != null
-                ? $"pickup:{key}:{pt.X}:{pt.Y}:{floorId}"
-                : $"pickup:{key}:{pt.X}:{pt.Y}";
-            web.CoreWebView2.PostWebMessageAsString(pickupMsg);
+            SendPickup(key, pt, floorId, started);
         } catch(Exception ex) {
             if(!IsDisposed) Report("Ошибка мини-карты · "+ex.GetBaseException().Message);
         } finally { pending--; }

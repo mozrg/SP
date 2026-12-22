@@ -136,13 +136,6 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
-function mixHex(from: string, to: string, amount: number): string {
-  const a = hexToRgb(from);
-  const b = hexToRgb(to);
-  const mix = (index: number) => Math.round(a[index] + (b[index] - a[index]) * amount);
-  return `rgb(${mix(0)} ${mix(1)} ${mix(2)})`;
-}
-
 /**
  * Цветовые правила меток и кластеров считаются один раз из палитры категорий
  * и кладутся в <style>: так в горячем пути зума нет CSS-переменных и color-mix()
@@ -155,15 +148,12 @@ function ensureMarkerPalette(): void {
   for (const category of CATEGORIES) {
     const key = category.key;
     const [r, g, b] = hexToRgb(category.color);
-    const border = mixHex(category.color, '#eef2ff', 0.3);
-    rules.push(`.sp-marker--${key}{border-color:${border}}`);
     rules.push(
-      `.sp-marker--${key}:hover{box-shadow:0 4px 12px rgba(2,4,24,.6),0 0 0 1.5px rgba(5,8,28,.8),0 0 16px rgba(${r},${g},${b},.52)}`,
+      `.sp-marker--${key}:hover .sp-marker__img{filter:drop-shadow(0 2px 4px rgba(2,5,16,.92)) drop-shadow(0 0 8px rgba(${r},${g},${b},.78))}`,
     );
     rules.push(
-      `.sp-marker--${key}.is-selected{box-shadow:0 0 0 2.5px #fff4da,0 0 0 5.5px rgba(${r},${g},${b},.4),0 0 20px rgba(${r},${g},${b},.58),0 6px 14px rgba(2,4,22,.62)}`,
+      `.sp-marker--${key}.is-selected .sp-marker__img{filter:drop-shadow(0 2px 5px rgba(2,5,16,.95)) drop-shadow(0 0 11px rgba(255,232,178,.85)) drop-shadow(0 0 14px rgba(${r},${g},${b},.65))}`,
     );
-
   }
   const style = document.createElement('style');
   style.dataset.atlasPalette = 'true';
@@ -750,16 +740,17 @@ export function MapView({
     for (const loc of LOCATIONS) {
       const countText = loc.floors.length > 1 ? String(loc.floors.length) : '';
       const glyph = loc.kind === 'sewer'
-        ? `<span class="loc-pin__glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20v-7a8 8 0 0 1 16 0v7"/><path d="M8 20v-6a4 4 0 0 1 8 0v6"/></svg>${countText}</span>`
+        ? `<span class="loc-pin__glyph loc-pin__glyph--img"><img src="${assetUrl('icons/sewer.webp')}" alt="" draggable="false" />${countText ? `<span class="loc-pin__count">${countText}</span>` : ''}</span>`
         : `<span class="loc-pin__glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg>${countText}</span>`;
-      const pinW = countText ? 30 : 24;
+      const pinW = loc.kind === 'sewer' ? 28 : countText ? 30 : 24;
+      const pinH = loc.kind === 'sewer' ? 28 : 24;
       const marker = L.marker(placeToLatLng(loc), {
         pane: 'floorMarkersPane',
         icon: L.divIcon({
           className: `loc-pin loc-pin--${loc.kind}`,
           html: glyph,
-          iconSize: L.point(pinW, 24),
-          iconAnchor: L.point(pinW / 2, 12),
+          iconSize: L.point(pinW, pinH),
+          iconAnchor: L.point(pinW / 2, pinH / 2),
         }),
         title: loc.name,
         alt: loc.name,
@@ -936,7 +927,7 @@ export function MapView({
       // Сама метка — это обёртка Leaflet: медальон, иконка категории и (у мест)
       // подпись. Без лишних вложенных span'ов и DOM-узла галочки — она рисуется
       // псевдоэлементом ::after, поэтому на зуме создаётся вдвое меньше узлов.
-      const imageSize = Math.round(size * 0.64);
+      const imageSize = size;
       const iconHtml = `
         <img class="sp-marker__img" src="${assetUrl(`icons/${category.key}.webp`)}" alt="" width="${imageSize}" height="${imageSize}" draggable="false" />
         ${

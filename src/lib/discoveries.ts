@@ -25,6 +25,55 @@ export function storeDiscoveries(rows: RawPlaceRow[]) {
   localStorage.setItem(KEY, JSON.stringify(rows));
 }
 
+export function clearDiscoveries() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch { /* ignore */ }
+}
+
+/**
+ * Переносит отметки и избранное со старых авто-созданных дубликатов (discoveries)
+ * на ближайшую настоящую метку той же категории в каталоге и очищает ключ.
+ */
+export function migrateLegacyDiscoveries(
+  catalog: readonly Place[],
+  found: ReadonlySet<number>,
+  favorites: ReadonlySet<number>,
+): { found: Set<number>; favorites: Set<number>; migrated: number } | null {
+  const rows = loadDiscoveries();
+  if (rows.length === 0) return null;
+
+  const nextFound = new Set(found);
+  const nextFavs = new Set(favorites);
+  let migrated = 0;
+
+  for (const [id, sourceIdx, fx, fy] of rows) {
+    const wasFound = nextFound.delete(id);
+    const wasFav = nextFavs.delete(id);
+    if (!wasFound && !wasFav) continue;
+    const cat = CATEGORY_BY_SOURCE_INDEX[sourceIdx]?.key;
+    if (!cat) continue;
+    let best: Place | null = null;
+    let bestDist = 75;
+    for (const place of catalog) {
+      if (place.cat !== cat && !(cat === 'chest' && place.cat === 'puzzle')) continue;
+      const d = Math.hypot((place.fx - fx) * 6144, (place.fy - fy) * 4096);
+      if (d < bestDist) {
+        bestDist = d;
+        best = place;
+      }
+    }
+    if (best) {
+      if (wasFound) nextFound.add(best.id);
+      if (wasFav) nextFavs.add(best.id);
+      migrated += 1;
+    }
+  }
+
+  clearDiscoveries();
+  return { found: nextFound, favorites: nextFavs, migrated };
+}
+
 // No guessed category for unlabelled interactions. Nearby competing markers
 // make this a matching problem, not evidence for a new marker.
 export function discovery(places: readonly Place[], key: string, x: number, y: number): RawPlaceRow | null {
