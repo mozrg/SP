@@ -46,7 +46,7 @@ import { TopBar, type GroupStat } from './components/TopBar';
 
 const REWARD_NAMES: Record<string, string> = {
   'parcel-retry': 'потерянная посылка',
-  'small-reward': 'шар или сундук',
+  'small-reward': 'шар, ящик или сундук',
   'task-reward': 'завершённое задание',
   'lock-reward': 'сейф',
   'puzzle-reward': 'головоломка',
@@ -219,13 +219,18 @@ export default function App() {
     const target = selectedPlace && !found.has(selectedPlace.id) ? selectedPlace : null;
     const receive = (event: Event) => {
       const data = String((event as MessageEvent).data);
-      const [action, category, x, y] = data.split(':');
+      const parts = data.split(':');
+      const [action, category, x, y] = parts;
       if (action === 'ui') return;
       if (action === 'position') {
-        const nearby = matchPickup(CATALOG, 'lost-package', Number(x), Number(y))
-          ?? matchPickup(CATALOG, 'nearby', Number(x), Number(y));
+        const isFloor = category === 'floor';
+        const floorId = isFloor ? parts[2] : null;
+        const px = Number(isFloor ? parts[3] : x);
+        const py = Number(isFloor ? parts[4] : y);
+        const nearby = matchPickup(CATALOG, 'lost-package', px, py)
+          ?? matchPickup(CATALOG, 'nearby', px, py);
         window.dispatchEvent(new CustomEvent('atlas-position', {
-          detail: { x: Number(x), y: Number(y), near: nearby?.id ?? null },
+          detail: { x: px, y: py, floorId, near: nearby?.id ?? null },
         }));
         return;
       }

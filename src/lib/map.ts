@@ -5,8 +5,8 @@ export const WORLD_WIDTH = 1536;
 export const WORLD_HEIGHT = 1024;
 
 export const MIN_ZOOM = -2.5;
-/** После 2× увеличиваем исходные тайлы, чтобы различать близкие метки. */
-export const MAX_ZOOM = 4;
+/** После 2× увеличиваем исходные тайлы; до 5.5× — для детального просмотра этажей зданий. */
+export const MAX_ZOOM = 5.5;
 export const SELECT_ZOOM = 2;
 
 export const HEADER_HEIGHT = 68;

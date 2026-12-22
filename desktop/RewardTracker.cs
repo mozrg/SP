@@ -53,9 +53,10 @@ sealed class RewardTracker {
         if(loot || puzzle || task) {
             lastReceipt = now;
             if(!showing) {
-                string category = puzzle ? "puzzle-reward" : task ? "task-reward" :
+                string category = puzzle ? "puzzle-reward" :
                     safe ? "lock-reward" :
                     pending == "chest" ? "chest" :
+                    task ? "task-reward" :
                     flags.HasFlag(RewardSignals.TenReputation) ? "small-reward" : null;
                 // The coin and reputation rows can arrive before the objective tick.
                 if(category != null) {

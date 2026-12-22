@@ -8,8 +8,18 @@ import {
   type RefObject,
 } from 'react';
 import L from 'leaflet';
-import { LocateFixed, Maximize2, Shuffle, ZoomIn, ZoomOut } from 'lucide-react';
-import { CATEGORIES, type CategoryKey } from '../data/categories';
+import { Layers, LocateFixed, Maximize2, Shuffle, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { CATEGORIES, CATEGORY_BY_KEY, type CategoryKey } from '../data/categories';
+import {
+  FLOOR_LOOKUP,
+  LOCATIONS,
+  loadIndoorFound,
+  saveIndoorFound,
+  type FloorLayer,
+  type IndoorLocation,
+  type IndoorPoint,
+} from '../data/locations';
+import '../styles/locations.css';
 import { SilverBackdrop } from './SilverBackdrop';
 import {
   DISTRICT_BY_ID,
@@ -163,6 +173,21 @@ function ensureMarkerPalette(): void {
 
 const overlay = location.hostname === 'silvernia.invalid';
 
+function floorToBounds(floor: FloorLayer): L.LatLngBounds {
+  const [fx, fy, fw, fh] = floor.box;
+  return L.latLngBounds(
+    [(1 - (fy + fh)) * WORLD_HEIGHT, fx * WORLD_WIDTH],
+    [(1 - fy) * WORLD_HEIGHT, (fx + fw) * WORLD_WIDTH],
+  );
+}
+
+function defaultFloorFor(loc: IndoorLocation): FloorLayer {
+  return (
+    loc.floors.find((f) => f.name === 'Этаж 1' || f.name === 'Уровень 1') ??
+    loc.floors[0]
+  );
+}
+
 export function MapView({
   places,
   placeById,
@@ -233,6 +258,57 @@ export function MapView({
   });
 
   const [view, setView] = useState({ zoom: MIN_ZOOM, fitZoom: MIN_ZOOM });
+  const [activeFloorId, setActiveFloorId] = useState<string | null>(null);
+  const [locationsOpen, setLocationsOpen] = useState(false);
+  const [indoorFound, setIndoorFound] = useState<Set<string>>(() => loadIndoorFound());
+  const [selectedIndoor, setSelectedIndoor] = useState<IndoorPoint | null>(null);
+  const autoFloorRef = useRef(false);
+  const floorLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const locationPinsGroupRef = useRef<L.LayerGroup | null>(null);
+  const activeFloor = activeFloorId ? (FLOOR_LOOKUP[activeFloorId] ?? null) : null;
+  const activeFloorRef = useRef(activeFloor);
+  activeFloorRef.current = activeFloor;
+
+  const openLocationFloor = useCallback((loc: IndoorLocation, floorId?: string, focus = true) => {
+    const floor = (floorId ? loc.floors.find((f) => f.id === floorId) : null) ?? defaultFloorFor(loc);
+    autoFloorRef.current = false;
+    setActiveFloorId(floor.id);
+    setLocationsOpen(false);
+    setSelectedIndoor(null);
+    const map = mapRef.current;
+    if (focus && map) {
+      follow(false);
+      pendingFitRef.current = false;
+      const bounds = floorToBounds(floor);
+      const pad = loc.kind === 'building' ? 54 : 36;
+      map.fitBounds(bounds, {
+        padding: [pad, pad],
+        maxZoom: loc.kind === 'building' ? 4.5 : 2.5,
+        animate: !prefersReducedMotion(),
+      });
+    }
+  }, [follow]);
+
+  const closeFloorView = useCallback((zoomBack = false) => {
+    autoFloorRef.current = false;
+    setActiveFloorId(null);
+    setSelectedIndoor(null);
+    const map = mapRef.current;
+    if (zoomBack && map && map.getZoom() > 2.25) {
+      map.setZoom(1.75, { animate: !prefersReducedMotion() });
+    }
+  }, []);
+
+  const toggleIndoorFound = useCallback((id: string) => {
+    setIndoorFound((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      saveIndoorFound(next);
+      return next;
+    });
+  }, []);
+
   useEffect(ensureMarkerPalette, []);
 
   // Актуальные колбэки и «зеркала» состояния для императивного Leaflet-слоя.
@@ -289,6 +365,16 @@ export function MapView({
 
     element.classList.toggle('is-found', isFound);
     element.classList.toggle('is-selected', isSelected);
+    const floor = activeFloorRef.current;
+    if (floor) {
+      const [bx, by, bw, bh] = floor.floor.box;
+      const p = marker.place;
+      const inside = floor.location.kind !== 'sewer'
+        && p.fx >= bx && p.fx <= bx + bw && p.fy >= by && p.fy <= by + bh;
+      element.classList.toggle('is-floor-dimmed', !inside);
+    } else {
+      element.classList.remove('is-floor-dimmed');
+    }
     if (isFound) element.setAttribute('aria-label', `${marker.place.title}, найдено`);
     else element.removeAttribute('aria-label');
 
@@ -522,6 +608,9 @@ export function MapView({
     // переносится в верхнюю панель (610) и рисуется поверх меток.
     createPane('districtLabelsPane', 590);
     createPane('districtActiveLabelsPane', 610);
+    createPane('floorDimPane', 520).style.pointerEvents = 'none';
+    createPane('floorPlanPane', 530).style.pointerEvents = 'none';
+    createPane('floorMarkersPane', 635);
     map.on('dragstart', () => follow(false));
     createPane('playerPane', 645).style.pointerEvents = 'none';
     const player = L.circleMarker([0, 0], {
@@ -530,7 +619,7 @@ export function MapView({
     });
     let positionTimeout: number | undefined;
     const updatePlayer = (event: Event) => {
-      const { x, y, near } = (event as CustomEvent<{x: number; y: number; near: number | null}>).detail;
+      const { x, y, floorId, near } = (event as CustomEvent<{x: number; y: number; floorId?: string | null; near: number | null}>).detail;
       if (!(x > 0 && x < 6144 && y > 0 && y < 4096)) {
         player.remove();
         playerRef.current = null;
@@ -542,10 +631,33 @@ export function MapView({
       const first = !playerRef.current;
       playerRef.current = next;
       player.setLatLng(next).addTo(map);
+      if (followRef.current) {
+        if (floorId && FLOOR_LOOKUP[floorId]) {
+          autoFloorRef.current = true;
+          setActiveFloorId((prev) => (prev === floorId ? prev : floorId));
+        } else if (!floorId && autoFloorRef.current) {
+          autoFloorRef.current = false;
+          setActiveFloorId(null);
+          setSelectedIndoor(null);
+        }
+      }
       if (followRef.current && selectedRef.current === null && !selectedDistrictRef.current) {
+        const floorHit = floorId ? FLOOR_LOOKUP[floorId] : null;
         const distance = map.project(map.getCenter()).distanceTo(map.project(next));
-        if (first || distance > 180) map.setView(next, first ? 2 : map.getZoom(), { animate: false });
-        else if (distance > 1.3) map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
+        if (floorHit) {
+          const wantZoom = floorHit.location.kind === 'building'
+            ? Math.max(3.5, map.getZoom())
+            : Math.max(2, map.getZoom());
+          if (first || distance > 120 || Math.abs(map.getZoom() - wantZoom) > 0.4) {
+            map.setView(next, wantZoom, { animate: false });
+          } else if (distance > 1.3) {
+            map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
+          }
+        } else {
+          const targetZoom = first ? 2 : map.getZoom() > 3 ? 2 : map.getZoom();
+          if (first || distance > 180 || map.getZoom() > 3) map.setView(next, targetZoom, { animate: false });
+          else if (distance > 1.3) map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
+        }
       }
       window.clearTimeout(positionTimeout);
       positionTimeout = window.setTimeout(() => {
@@ -627,6 +739,39 @@ export function MapView({
     }).addTo(map);
 
     layerRef.current = L.layerGroup().addTo(map);
+    floorLayerGroupRef.current = L.layerGroup().addTo(map);
+    const locPins = L.layerGroup().addTo(map);
+    for (const loc of LOCATIONS) {
+      const countText = loc.floors.length > 1 ? String(loc.floors.length) : '';
+      const glyph = loc.kind === 'sewer'
+        ? `<span class="loc-pin__glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20v-7a8 8 0 0 1 16 0v7"/><path d="M8 20v-6a4 4 0 0 1 8 0v6"/></svg>${countText}</span>`
+        : `<span class="loc-pin__glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg>${countText}</span>`;
+      const pinW = countText ? 30 : 24;
+      const marker = L.marker(placeToLatLng(loc), {
+        pane: 'floorMarkersPane',
+        icon: L.divIcon({
+          className: `loc-pin loc-pin--${loc.kind}`,
+          html: glyph,
+          iconSize: L.point(pinW, 24),
+          iconAnchor: L.point(pinW / 2, 12),
+        }),
+        title: loc.name,
+        alt: loc.name,
+        bubblingMouseEvents: false,
+      });
+      const floorHint = loc.kind === 'sewer'
+        ? `${loc.floors.length} ${pluralRu(loc.floors.length, ['уровень', 'уровня', 'уровней'])} · ${loc.points.length} меток`
+        : `${loc.floors.length} ${pluralRu(loc.floors.length, ['этаж', 'этажа', 'этажей'])}`;
+      marker.bindTooltip(`${escapeHtml(loc.name)} · ${floorHint}`, {
+        direction: 'top',
+        offset: L.point(0, -12),
+        opacity: 1,
+        className: 'atlas-tooltip',
+      });
+      marker.on('click', () => openLocationFloor(loc));
+      marker.addTo(locPins);
+    }
+    locationPinsGroupRef.current = locPins;
 
     // Контуры районов, их подписи и «прожектор» для выбранного квартала.
     const districtGroup = L.layerGroup();
@@ -767,8 +912,10 @@ export function MapView({
       districtGroupRef.current = null;
       districtLabelsGroupRef.current = null;
       districtMaskRef.current = null;
+      floorLayerGroupRef.current = null;
+      locationPinsGroupRef.current = null;
     };
-  }, [applyDistrictStyles, fitView, settleReady, follow]);
+  }, [applyDistrictStyles, fitView, settleReady, follow, openLocationFloor]);
 
   // ── 2. Создание меток и первичное заполнение карты ────────────────────────
   useEffect(() => {
@@ -877,6 +1024,80 @@ export function MapView({
 
     applyDistrictStyles();
   }, [applyDistrictStyles, showDistricts, selectedDistrictId]);
+
+  // ── 3c. Поэтажные планы зданий и канализаций ──────────────────────────────
+  useEffect(() => {
+    const map = mapRef.current;
+    const floorGroup = floorLayerGroupRef.current;
+    const locPins = locationPinsGroupRef.current;
+    if (!map || !floorGroup) return;
+
+    floorGroup.clearLayers();
+
+    if (!activeFloor) {
+      if (locPins && !map.hasLayer(locPins)) locPins.addTo(map);
+      for (const marker of markersRef.current.values()) {
+        marker.getElement()?.classList.remove('is-floor-dimmed');
+      }
+      return;
+    }
+
+    if (locPins && map.hasLayer(locPins)) map.removeLayer(locPins);
+
+    L.rectangle(MAP_BOUNDS, {
+      pane: 'floorDimPane',
+      fillColor: '#050817',
+      fillOpacity: 0.66,
+      stroke: false,
+      interactive: false,
+    }).addTo(floorGroup);
+
+    const bounds = floorToBounds(activeFloor.floor);
+    L.imageOverlay(assetUrl(activeFloor.floor.src), bounds, {
+      pane: 'floorPlanPane',
+      className: 'floor-plan-img',
+      interactive: false,
+    }).addTo(floorGroup);
+
+    const [bx, by, bw, bh] = activeFloor.floor.box;
+    const isSewer = activeFloor.location.kind === 'sewer';
+    for (const marker of markersRef.current.values()) {
+      const el = marker.getElement();
+      if (!el) continue;
+      const p = marker.place;
+      const inside = !isSewer && p.fx >= bx && p.fx <= bx + bw && p.fy >= by && p.fy <= by + bh;
+      el.classList.toggle('is-floor-dimmed', !inside);
+    }
+
+    for (const pt of activeFloor.location.points) {
+      const cat = CATEGORY_BY_KEY[pt.cat];
+      const isFound = indoorFound.has(pt.id);
+      const isSel = selectedIndoor?.id === pt.id;
+      const size = overlay ? 24 : 28;
+      const m = L.marker(placeToLatLng(pt), {
+        pane: 'floorMarkersPane',
+        icon: L.divIcon({
+          className: `indoor-marker${isFound ? ' is-found' : ''}${isSel ? ' is-selected' : ''}`,
+          html: `<img src="${assetUrl(`icons/${pt.cat}.webp`)}" alt="" draggable="false" />`,
+          iconSize: L.point(size, size),
+          iconAnchor: L.point(size / 2, size / 2),
+        }),
+        bubblingMouseEvents: false,
+      });
+      m.on('add', () => {
+        const el = m.getElement();
+        if (el && cat) el.style.setProperty('--cat-color', cat.color);
+      });
+      m.bindTooltip(escapeHtml(pt.title), {
+        direction: 'top',
+        offset: L.point(0, -(size / 2)),
+        opacity: 1,
+        className: 'atlas-tooltip',
+      });
+      m.on('click', () => setSelectedIndoor(pt));
+      m.addTo(floorGroup);
+    }
+  }, [activeFloor, indoorFound, selectedIndoor, activeCategories, found, hideFound, restrictDistrictId]);
 
   // ── 4. Подсветка выбранной метки ──────────────────────────────────────────
   useEffect(() => {
@@ -1007,6 +1228,7 @@ export function MapView({
     else map.zoomOut(0.5);
   };
   const handleHome = () => {
+    closeFloorView(false);
     follow(false);
     fitView(true);
   };
@@ -1089,6 +1311,16 @@ export function MapView({
         )}
         <button
           type="button"
+          className={`map-control${activeFloor || locationsOpen ? ' map-control--accent' : ''}`}
+          onClick={() => setLocationsOpen((prev) => !prev)}
+          aria-label="Карты зданий и канализаций"
+          aria-pressed={locationsOpen || Boolean(activeFloor)}
+          data-tip="Этажи и канализации"
+        >
+          <Layers size={18} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
           className="map-control"
           onClick={handleZoomIn}
           disabled={view.zoom >= MAX_ZOOM - 0.01}
@@ -1127,6 +1359,127 @@ export function MapView({
           <Shuffle size={18} aria-hidden="true" />
         </button>
       </div>
+
+      {locationsOpen && (
+        <div className="locations-picker" role="dialog" aria-label="Карты зданий и канализаций">
+          <div className="locations-picker__head">
+            <span>Локации и этажи</span>
+            <button
+              type="button"
+              className="floor-switcher__close"
+              onClick={() => setLocationsOpen(false)}
+              aria-label="Закрыть список локаций"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="locations-picker__body">
+            <p className="locations-picker__group">Здания ({LOCATIONS.filter((l) => l.kind === 'building').length})</p>
+            {LOCATIONS.filter((l) => l.kind === 'building').map((loc) => (
+              <button
+                key={loc.id}
+                type="button"
+                className={`locations-picker__item${activeFloor?.location.id === loc.id ? ' is-active' : ''}`}
+                onClick={() => openLocationFloor(loc)}
+              >
+                <span>{loc.name}</span>
+                <span className="locations-picker__meta">
+                  {loc.floors.length} {pluralRu(loc.floors.length, ['эт.', 'эт.', 'эт.'])}
+                </span>
+              </button>
+            ))}
+            <p className="locations-picker__group">Канализации ({LOCATIONS.filter((l) => l.kind === 'sewer').length})</p>
+            {LOCATIONS.filter((l) => l.kind === 'sewer').map((loc) => (
+              <button
+                key={loc.id}
+                type="button"
+                className={`locations-picker__item${activeFloor?.location.id === loc.id ? ' is-active' : ''}`}
+                onClick={() => openLocationFloor(loc)}
+              >
+                <span>{loc.name}</span>
+                <span className="locations-picker__meta">
+                  {loc.floors.length} ур. · {loc.points.length}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeFloor && (
+        <div className="floor-switcher" role="region" aria-label="Переключатель этажей">
+          <div className="floor-switcher__head">
+            <div>
+              <p className="floor-switcher__title">{activeFloor.location.name}</p>
+              <p className="floor-switcher__sub">
+                {activeFloor.location.quarter}
+                {activeFloor.location.points.length > 0 ? ` · ${activeFloor.location.points.length} меток` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="floor-switcher__close"
+              onClick={() => closeFloorView(true)}
+              aria-label="Вернуться к обзору города"
+              title="Вернуться к городу"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="floor-switcher__list">
+            {activeFloor.location.floors.map((floor) => (
+              <button
+                key={floor.id}
+                type="button"
+                className={`floor-switcher__btn${floor.id === activeFloor.floor.id ? ' is-active' : ''}`}
+                onClick={() => openLocationFloor(activeFloor.location, floor.id, false)}
+              >
+                <span>{floor.name}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="floor-switcher__btn floor-switcher__btn--overview"
+              onClick={() => closeFloorView(true)}
+            >
+              <span>Обзор города</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selectedIndoor && (
+        <div className="indoor-card" role="region" aria-label={selectedIndoor.title}>
+          <img
+            className="indoor-card__icon"
+            src={assetUrl(`icons/${selectedIndoor.cat}.webp`)}
+            alt=""
+            draggable={false}
+          />
+          <div className="indoor-card__info">
+            <p className="indoor-card__title">{selectedIndoor.title}</p>
+            <p className="indoor-card__meta">
+              {CATEGORY_BY_KEY[selectedIndoor.cat]?.singular ?? selectedIndoor.cat}
+              {activeFloor ? ` · ${activeFloor.location.name}` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`indoor-card__toggle${indoorFound.has(selectedIndoor.id) ? ' is-found' : ''}`}
+            onClick={() => toggleIndoorFound(selectedIndoor.id)}
+          >
+            {indoorFound.has(selectedIndoor.id) ? 'Найдено ✓' : 'Отметить'}
+          </button>
+          <button
+            type="button"
+            className="indoor-card__close"
+            onClick={() => setSelectedIndoor(null)}
+            aria-label="Закрыть карточку"
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

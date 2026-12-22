@@ -379,7 +379,8 @@ class Overlay : Form {
                     Report("Игра от администратора · с Alt наведите курсор на карту");
                 }
             }
-            if(automatic) Status = inGame ? "Игра подключена" : "Ожидание игры";
+            if(automatic) Status = inGame ? "Игра подключена" :
+                window == Handle ? "Управление картой" : "Ожидание игры";
         }
         return inGame;
     }
@@ -681,9 +682,16 @@ class Overlay : Form {
         try {
             await locator.WaitAsync();
             OpenCvSharp.Point? position, end = null;
+            string floorId = null;
             try {
                 if(IsDisposed || generation != version) return;
-                position = await Task.Run(() => Locator.Locate(bytes,key==null));
+                if(key == null) {
+                    var located = await Task.Run(() => Locator.LocateFloor(bytes,true));
+                    position = located.position;
+                    floorId = located.floorId;
+                } else {
+                    position = await Task.Run(() => Locator.Locate(bytes,false));
+                }
                 if(!position.HasValue && fallback != null && fallback != bytes)
                     position = await Task.Run(() => Locator.Locate(fallback,true));
                 // Once we have the district, try the first notification again
@@ -699,14 +707,19 @@ class Overlay : Form {
                 // Одиночный скачок считаем ошибкой, пока следующий кадр его не подтвердит.
                 if(position.HasValue) {
                     var p = position.Value;
-                    bool jump = lastPosition.HasValue && Distance(p,lastPosition.Value) > 150;
+                    bool jump = floorId == null && lastPosition.HasValue && Distance(p,lastPosition.Value) > 150;
                     if(jump && !(candidate.HasValue && Distance(p,candidate.Value) < 40)) { candidate = p; return; }
                     lastPosition = p;
                     candidate = null;
                 }
                 if(inGame && !Status.EndsWith("рядом"))
                     Status = position.HasValue ? "Позиция определена" : "Не видно мини-карту";
-                if(position.HasValue) web.CoreWebView2.PostWebMessageAsString($"position:map:{position.Value.X}:{position.Value.Y}");
+                if(position.HasValue) {
+                    var msg = floorId != null
+                        ? $"position:floor:{floorId}:{position.Value.X}:{position.Value.Y}"
+                        : $"position:map:{position.Value.X}:{position.Value.Y}";
+                    web.CoreWebView2.PostWebMessageAsString(msg);
+                }
                 return;
             }
             if(!position.HasValue) {

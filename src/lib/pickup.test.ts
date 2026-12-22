@@ -113,3 +113,12 @@ test('generic prompts do not collect a package, chest, puzzle or balloon by prox
   expect(matchPickup(places, 'nearby', 2392, 2333)).toBeNull(); // Two plausible targets.
   expect(matchPickup(places, 'lost-package', 2084, 3015)?.id).toBe(100050);
 });
+
+test('matches mailboxes on +10 small-reward and combat chests on task-reward', () => {
+  const mailbox = make(400, 'mailbox');
+  expect(matchPickup([mailbox], 'small-reward', 403, 2048)).toBe(mailbox);
+  const chest = make(600, 'chest');
+  const puzzle = make(604, 'puzzle');
+  expect(matchPickup([chest], 'task-reward', 602, 2048)).toBe(chest);
+  expect(matchPickup([chest, puzzle], 'task-reward', 602, 2048)).toBe(puzzle);
+});

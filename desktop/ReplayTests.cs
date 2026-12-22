@@ -83,5 +83,9 @@ static class ReplayTests {
         tracker.Reset();
         Check(420500,RewardSignals.Loot);
         Check(421000,RewardSignals.Parcel,"lost-package",moved);
+        // Combat-unlocked chest with an active Open Chest prompt stays a chest even alongside CompletedTask.
+        tracker.Reset();
+        tracker.Observe("chest",opened,430000);
+        Check(431000,RewardSignals.Loot | RewardSignals.CompletedTask | RewardSignals.Banner,"chest",opened);
     }
 }
