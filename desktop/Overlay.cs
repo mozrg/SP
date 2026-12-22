@@ -65,6 +65,14 @@ class Overlay : Form {
         if(ready && !IsDisposed) web.CoreWebView2.PostWebMessageAsString("ui:"+key+":"+value);
     }
 
+    string updateState = "";
+    public string RestartDirectory { get; private set; }
+
+    void ReportUpdate(string state) {
+        updateState = state;
+        if(!IsDisposed) Send("update",state);
+    }
+
     void Command(string command) {
         switch(command) {
             case "ready":
@@ -73,6 +81,24 @@ class Overlay : Form {
                 Send("version",typeof(Overlay).Assembly.GetName().Version.ToString(3));
                 Send("state",Status);
                 Send("history",string.Join("\n",events.Reverse()));
+                if(updateState.Length > 0) Send("update",updateState);
+                break;
+            case "update-check":
+                _ = Updater.Check(
+                    message => { if(!IsDisposed) Report(message); },
+                    state => { if(!IsDisposed) ReportUpdate(state); });
+                break;
+            case "update-install":
+                _ = Updater.InstallPending(
+                    message => { if(!IsDisposed) Report(message); },
+                    state => { if(!IsDisposed) ReportUpdate(state); });
+                break;
+            case "update-restart":
+                var dir = Updater.ReadyDirectory;
+                if(!string.IsNullOrEmpty(dir)) {
+                    RestartDirectory = dir;
+                    BeginInvoke(new Action(Close));
+                }
                 break;
             case "auto":
                 automatic = !automatic;
@@ -114,6 +140,23 @@ class Overlay : Form {
     int generation, pending;
     string target = "";
 
+    static bool TryElevate(string[] args) {
+        try {
+            var exe = typeof(Overlay).Assembly.Location;
+            var quoted = string.Join(" ",args.Select(a => "\""+a.Replace("\"","\\\"")+"\""));
+            using var elevated = Process.Start(new ProcessStartInfo(exe,quoted) {
+                WorkingDirectory = Path.GetDirectoryName(exe),
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+            return elevated != null;
+        } catch(System.ComponentModel.Win32Exception e) when(e.NativeErrorCode == 1223) {
+            return false;
+        } catch(Exception) {
+            return false;
+        }
+    }
+
     [STAThread] static void Main(string[] args) {
         SetProcessDPIAware();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -124,14 +167,24 @@ class Overlay : Form {
             return;
         }
         if(test) { Application.Run(new Overlay(true)); return; }
-        using var show = new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,"SilverniaAtlas.Show");
-        using var single = new System.Threading.Mutex(false,"SilverniaAtlas");
-        bool acquired;
-        try { acquired = single.WaitOne(0); }
-        catch(System.Threading.AbandonedMutexException) { acquired = true; }
-        if(!acquired) {
-            if(!args.Contains("--installed") || !single.WaitOne(4000)) { show.Set(); return; }
+        if(!SelfElevated && !args.Contains("--no-elevate") && TryElevate(args)) return;
+        System.Threading.EventWaitHandle show = null;
+        System.Threading.Mutex single = null;
+        bool acquired = false;
+        try {
+            show = new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,"SilverniaAtlas.Show");
+            single = new System.Threading.Mutex(false,"SilverniaAtlas");
+            try { acquired = single.WaitOne(0); }
+            catch(System.Threading.AbandonedMutexException) { acquired = true; }
+            if(!acquired) {
+                if(!args.Contains("--installed") || !single.WaitOne(4000)) { show.Set(); return; }
+                acquired = true;
+            }
+        } catch(UnauthorizedAccessException) {
+            // Another elevated instance already owns the synchronization objects.
+            return;
         }
+        string restartDir = null;
         try {
             if(args.Length==0 && Updater.Launch()) return;
             using var window = new Overlay(false);
@@ -144,7 +197,13 @@ class Overlay : Form {
             };
             wake.Start();
             Application.Run(window);
-        } finally { single.ReleaseMutex(); }
+            restartDir = window.RestartDirectory;
+        } finally {
+            if(acquired) single?.ReleaseMutex();
+            single?.Dispose();
+            show?.Dispose();
+        }
+        if(restartDir != null) Updater.StartInstalled(restartDir);
     }
 
     Overlay(bool test) {
@@ -234,8 +293,10 @@ class Overlay : Form {
                         if(!RegisterHotKey(Handle,++id,0x4006,key))
                             Report("Сочетание Ctrl+Shift+"+key+" занято");
                 }
-                if(!test && (args.Length == 1 || args.Contains("--installed")))
-                    _ = Updater.Check(message => { if(!IsDisposed) Report(message); });
+                if(!test && (args.Length == 1 || args.Contains("--installed") || args.Contains("--no-elevate")))
+                    _ = Updater.Check(
+                        message => { if(!IsDisposed) Report(message); },
+                        state => { if(!IsDisposed) ReportUpdate(state); });
                 core.Navigate("https://silvernia.invalid/index.html");
 
             } catch(Exception ex) {

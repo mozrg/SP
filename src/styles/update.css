@@ -1,0 +1,149 @@
+@keyframes update-spin {
+  to { transform: rotate(360deg); }
+}
+
+.watch .update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  min-width: 26px;
+  padding: 0 7px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  font: 500 11px/1 var(--font-ui);
+  color: #aeb6c7;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.watch .update-btn:hover {
+  background: #ead19823;
+  color: var(--ivory);
+}
+
+.watch .update-btn--checking {
+  color: var(--ether);
+}
+
+.watch .update-btn--checking svg,
+.watch .update-btn--busy svg {
+  animation: update-spin 1s linear infinite;
+}
+
+.watch .update-btn--available {
+  border-color: #e4bc72;
+  background: linear-gradient(180deg, #4b3d22, #2d2415);
+  color: #ffe8b6;
+}
+
+.watch .update-btn--available:hover {
+  background: linear-gradient(180deg, #5e4c2a, #3a2e1a);
+}
+
+.watch .update-btn--busy,
+.watch .update-btn--ready {
+  border-color: #79d4c988;
+  background: #143238;
+  color: var(--ether);
+}
+
+.watch .update-btn--error {
+  border-color: #e2866877;
+  color: #f4a48b;
+}
+
+.watch .update-btn--uptodate {
+  padding: 0 5px;
+  color: #88b8a8;
+}
+
+.update-dialog {
+  width: min(390px, 92vw);
+  padding: 0 18px 16px;
+}
+
+.update-dialog__versions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 6px;
+  padding: 3px 9px;
+  border: 1px solid #cea66a55;
+  border-radius: 3px;
+  background: #0e1622;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ivory);
+}
+
+.update-dialog__stage {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 6px;
+  font-size: 12.5px;
+  color: #ece1cc;
+}
+
+.update-dialog__pct {
+  font-family: var(--font-mono);
+  color: var(--ether);
+  white-space: nowrap;
+}
+
+.update-progress {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid #cea66a66;
+  border-radius: 99px;
+  background: #0b111c;
+}
+
+.update-progress__fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #d7a95f, #89e1d8);
+  transition: width 120ms linear;
+}
+
+.update-dialog__hint {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: #a9b4c8;
+  border-top: none !important;
+  padding-top: 0 !important;
+}
+
+.update-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.game-dialog .update-action {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 3px;
+  border: 1px solid #cea66a66;
+  background: #1b2738;
+  color: var(--ivory);
+  font: 500 12.5px/1 var(--font-ui);
+}
+
+.game-dialog .update-action:hover {
+  background: #25344b;
+}
+
+.game-dialog .update-action--primary {
+  border-color: #f0cf8b;
+  background: linear-gradient(180deg, #f3d79b, #c79a53);
+  color: #101722;
+  font-weight: 600;
+}
+
+.game-dialog .update-action--primary:hover {
+  background: linear-gradient(180deg, #ffe4aa, #d6a960);
+}
