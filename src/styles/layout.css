@@ -27,27 +27,15 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   height: var(--header-h);
-  padding: 0 20px 0 16px;
-  border-bottom: 1px solid rgba(206, 166, 106, 0.4);
-  background:
-    radial-gradient(ellipse 46% 180% at 18% -35%, rgba(206, 166, 106, 0.14), transparent 68%),
-    linear-gradient(180deg, #172336 0%, #101724 56%, #0b111c 100%);
-  box-shadow:
-    0 1px 0 rgba(243, 217, 166, 0.2),
-    0 12px 32px rgba(2, 5, 14, 0.64),
-    inset 0 1px 0 rgba(255, 238, 202, 0.1);
+  padding: 0 16px 0 12px;
+  border-bottom: 1px solid var(--border-default);
+  background: #101622;
 }
 
 .topbar::before {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background-image: var(--grain);
-  opacity: 0.55;
-  pointer-events: none;
-  content: '';
+  display: none;
 }
 
 .topbar > * {
@@ -66,16 +54,7 @@
 }
 
 .topbar__filigree {
-  position: absolute;
-  bottom: -6px;
-  left: 50%;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  width: min(500px, 42vw);
-  height: 12px;
-  pointer-events: none;
-  transform: translateX(-50%);
+  display: none;
 }
 
 .topbar__filigree::before,
@@ -108,12 +87,12 @@
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   min-width: 0;
-  height: 56px;
-  padding: 4px 12px 4px 4px;
+  height: 44px;
+  padding: 4px 10px 4px 4px;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: 10px;
   color: inherit;
   text-align: left;
   transition:
@@ -123,29 +102,24 @@
 
 .brand:hover {
   border-color: var(--border-subtle);
-  background: rgba(206, 166, 106, 0.09);
+  background: var(--bg-hover);
 }
 
 .brand__crest {
   display: grid;
   flex: none;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  filter: drop-shadow(0 0 12px rgba(206, 166, 106, 0.34));
-  transition:
-    transform var(--t-med) var(--ease-out),
-    filter var(--t-med) ease;
+  width: 38px;
+  height: 38px;
 }
 
 .brand:hover .brand__crest {
-  filter: drop-shadow(0 0 18px rgba(243, 217, 166, 0.5));
-  transform: scale(1.04);
+  opacity: 0.92;
 }
 
 .brand__emblem {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
 }
 
 .brand__text {
@@ -156,26 +130,20 @@
 }
 
 .brand__title {
-  color: var(--silver-50);
-  background-image: var(--metal-silver);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 10px rgba(4, 6, 28, 0.62));
+  color: var(--text-strong);
   font-family: var(--font-display);
-  font-size: 29px;
+  font-size: 26px;
   font-weight: 400;
-  line-height: 0.95;
-  letter-spacing: 0.018em;
+  line-height: 0.96;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
 .brand__sub {
-  color: #dcc59f;
-  font-size: 10.5px;
-  font-weight: 500;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
   line-height: 1.2;
-  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
@@ -214,29 +182,22 @@
 .progress-button {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 46px;
-  padding: 4px 11px 4px 5px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px 4px 6px;
   border: 1px solid var(--border-default);
-  border-radius: 11px;
-  background: linear-gradient(180deg, rgba(28, 40, 62, 0.85) 0%, rgba(14, 21, 34, 0.92) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 206, 0.12),
-    0 6px 18px rgba(2, 5, 14, 0.38);
+  border-radius: 8px;
+  background: var(--bg-raised);
   color: inherit;
   transition:
     background-color var(--t-fast) ease,
-    border-color var(--t-fast) ease,
-    box-shadow var(--t-fast) ease;
+    border-color var(--t-fast) ease;
 }
 
 .progress-button:hover,
 .progress-button.is-open {
   border-color: var(--border-strong);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 206, 0.18),
-    0 8px 22px rgba(2, 5, 14, 0.48),
-    0 0 18px rgba(206, 166, 106, 0.16);
+  background: #1d283b;
 }
 
 .progress-ring {
@@ -244,19 +205,19 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  color: var(--gold-300);
-  filter: drop-shadow(0 0 6px rgba(243, 217, 166, 0.32));
+  width: 32px;
+  height: 32px;
+  color: var(--gold-400);
 }
 
 .progress-ring.is-complete {
   color: var(--mint-400);
-  filter: drop-shadow(0 0 8px rgba(128, 215, 182, 0.4));
 }
 
 .progress-ring svg {
   display: block;
+  width: 32px;
+  height: 32px;
 }
 
 .progress-ring circle:last-of-type {
@@ -265,12 +226,10 @@
 
 .progress-ring__core {
   position: absolute;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 0 8px currentColor;
-  opacity: 0.95;
 }
 
 .progress-button__text {
@@ -327,38 +286,26 @@
   inset: auto;
   top: calc(var(--header-h) + 8px);
   right: 16px;
-  width: min(348px, calc(100vw - 20px));
+  width: min(340px, calc(100vw - 24px));
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 18px;
+  padding: 20px;
   overflow: visible;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  background-color: #0e1522;
-  background-image:
-    var(--grain),
-    radial-gradient(ellipse at 12% -10%, rgba(206, 166, 106, 0.16), transparent 54%),
-    linear-gradient(180deg, #162133 0%, #0d1421 100%);
+  background: #111826;
   box-shadow: var(--shadow-pop);
   color: var(--text-primary);
-  animation: dialog-pop 220ms var(--ease-out) both;
+  animation: dialog-pop 200ms var(--ease-out) both;
 }
 
 .progress-menu::backdrop {
-  background: rgba(4, 8, 16, 0.48);
+  background: rgba(5, 8, 15, 0.52);
 }
 
 .progress-menu::before {
-  position: absolute;
-  top: -1px;
-  right: 22px;
-  left: 22px;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, rgba(206, 166, 106, 0.72) 25%, #fff0cc 50%, rgba(206, 166, 106, 0.72) 75%, transparent);
-  opacity: 0.9;
-  content: '';
+  display: none;
 }
 
 .progress-menu__top {
@@ -393,16 +340,16 @@
   padding-top: 3px;
   color: var(--gold-300);
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
-  text-shadow: 0 0 12px rgba(243, 217, 166, 0.35);
+  font-variant-numeric: tabular-nums;
 }
 
 .progress-bar {
   height: 6px;
-  margin: 13px 0 16px;
+  margin: 12px 0 16px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.08);
 }
 
@@ -410,8 +357,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #7fdcd1 0%, #e6c38b 65%, #fff0cc 100%);
-  box-shadow: 0 0 10px rgba(127, 220, 209, 0.35);
+  background: #d8b474;
   transition: width var(--t-slow) var(--ease-out);
 }
 

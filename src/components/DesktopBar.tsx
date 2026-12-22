@@ -13,6 +13,18 @@ import {
   RotateCw,
   X,
 } from 'lucide-react';
+import {
+  DEFAULT_HOTKEYS,
+  eventToKeyCombo,
+  HOTKEY_META,
+  HOTKEYS_EVENT,
+  isModifierCode,
+  loadHotkeys,
+  saveHotkeys,
+  serializeDesktopHotkeys,
+  type HotkeyAction,
+  type HotkeyMap,
+} from '../lib/hotkeys';
 import '../styles/update.css';
 
 const bridge = (window as Window & { chrome?: { webview?: EventTarget & {
@@ -73,6 +85,8 @@ export function DesktopBar() {
   const [history, setHistory] = useState<string[]>([]);
   const [version, setVersion] = useState('');
   const [panel, setPanel] = useState<'help' | 'keys' | 'log'>();
+  const [hotkeys, setHotkeys] = useState<HotkeyMap>(() => loadHotkeys());
+  const [recording, setRecording] = useState<HotkeyAction | null>(null);
   const [update, setUpdate] = useState<UpdateInfo>(INITIAL_UPDATE);
   const [updateOpen, setUpdateOpen] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
@@ -100,8 +114,65 @@ export function DesktopBar() {
     };
     bridge?.addEventListener('message', receive);
     command('ready');
+    command('hotkeys:' + serializeDesktopHotkeys(loadHotkeys()));
     return () => bridge?.removeEventListener('message', receive);
   }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      const next = loadHotkeys();
+      setHotkeys(next);
+      command('hotkeys:' + serializeDesktopHotkeys(next));
+    };
+    window.addEventListener(HOTKEYS_EVENT, sync);
+    return () => window.removeEventListener(HOTKEYS_EVENT, sync);
+  }, []);
+
+  useEffect(() => {
+    if (!recording) return;
+    const meta = HOTKEY_META.find((m) => m.action === recording);
+    let pendingModifier: KeyboardEvent | null = null;
+
+    const commit = (combo: ReturnType<typeof eventToKeyCombo>) => {
+      if (!combo) return;
+      const next = { ...loadHotkeys(), [recording]: combo };
+      saveHotkeys(next);
+      setRecording(null);
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.code === 'Escape') {
+        setRecording(null);
+        return;
+      }
+      if (isModifierCode(event.code)) {
+        if (meta?.allowModifierOnly) pendingModifier = event;
+        return;
+      }
+      pendingModifier = null;
+      const combo = eventToKeyCombo(event, { allowModifierOnly: meta?.allowModifierOnly });
+      commit(combo);
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (!pendingModifier || !meta?.allowModifierOnly) return;
+      if (event.code !== pendingModifier.code) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const combo = eventToKeyCombo(pendingModifier, { allowModifierOnly: true });
+      pendingModifier = null;
+      commit(combo);
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+    };
+  }, [recording]);
 
   useEffect(() => {
     if (panel) modal.current?.showModal();
@@ -227,33 +298,65 @@ export function DesktopBar() {
       </button>
     </div>
 
-    <dialog className="game-dialog" ref={modal} onClose={() => setPanel(undefined)}>
+    <dialog
+      className="game-dialog"
+      ref={modal}
+      onClose={() => {
+        setPanel(undefined);
+        setRecording(null);
+      }}
+    >
       <header>
         {panel === 'log'
           ? 'Журнал событий'
           : panel === 'keys'
             ? 'Горячие клавиши'
-            : 'Атлас Сильвернии · ' + version}
+            : 'Атлас · ' + version}
         <button aria-label="Закрыть панель" onClick={() => modal.current?.close()}><X size={18}/></button>
       </header>
       {panel === 'log' ? history.map((line,i) => <p key={i}><time>{line.slice(0,8)}</time>{line.slice(11)}</p>) : panel === 'keys' ? (
         <div className="sp-hotkeys">
-          <div className="sp-hotkeys__row"><kbd>Alt</kbd><span>Удерживать — навести курсор и кликать по карте поверх игры</span></div>
-          <div className="sp-hotkeys__row"><kbd>Ctrl + Shift + M</kbd><span>Скрыть или показать окно атласа</span></div>
-          <div className="sp-hotkeys__row"><kbd>Ctrl + Shift + F</kbd><span>Отметить выбранную на карте метку найденной</span></div>
-          <div className="sp-hotkeys__row"><kbd>/</kbd><span>или</span><kbd>Ctrl + K</kbd><span>Открыть быстрый поиск по меткам</span></div>
-          <div className="sp-hotkeys__row"><kbd>R</kbd><span>Случайная ненайденная метка (в выбранном районе и фильтрах)</span></div>
-          <div className="sp-hotkeys__row"><kbd>0</kbd><span>Показать весь город</span></div>
-          <div className="sp-hotkeys__row"><kbd>+</kbd><span>/</span><kbd>−</kbd><span>Приблизить или отдалить карту</span></div>
-          <div className="sp-hotkeys__row"><kbd>Esc</kbd><span>Закрыть карточку метки или панель</span></div>
+          <p className="sp-hotkeys__hint">
+            Нажмите на любую клавишу, чтобы переназначить её на свою клавишу или комбинацию.
+          </p>
+          {HOTKEY_META.map((item) => {
+            const isRec = recording === item.action;
+            const combo = hotkeys[item.action];
+            return (
+              <div className={`sp-hotkeys__row ${isRec ? 'is-recording' : ''}`} key={item.action}>
+                <span>{item.label}</span>
+                <button
+                  type="button"
+                  className={`sp-hotkeys__key ${isRec ? 'is-recording' : ''}`}
+                  onClick={() => setRecording(isRec ? null : item.action)}
+                  title="Нажмите, чтобы изменить сочетание"
+                >
+                  {isRec ? 'Нажмите клавишу…' : combo.label}
+                </button>
+              </div>
+            );
+          })}
+          <div className="sp-hotkeys__foot">
+            <span className="sp-hotkeys__esc">Esc — отмена записи</span>
+            <button
+              type="button"
+              className="sp-hotkeys__reset"
+              onClick={() => {
+                setRecording(null);
+                saveHotkeys({ ...DEFAULT_HOTKEYS });
+              }}
+            >
+              Сбросить по умолчанию
+            </button>
+          </div>
         </div>
       ) : <>
-        <p>При запуске атлас проверяет обновления, показывает прогресс установки и сам перезапускается в новую версию. Прогресс хранится на этом компьютере.</p>
-        <p>Оставьте мини-карту и награды видимыми. Синяя точка следует за персонажем, пока вы не перетащите карту. Кнопка с прицелом возвращает слежение.</p>
+        <p>При запуске Атлас проверяет обновления, показывает прогресс установки и сам перезапускается в новую версию. Прогресс хранится на этом компьютере.</p>
+        <p>Оставьте мини-карту и награды видимыми. Стрелка следует за персонажем, пока вы не перетащите карту. Кнопка с прицелом возвращает слежение.</p>
         <p>«Авто» включает распознавание. Нажмите на последнее событие, чтобы открыть журнал. Ошибочную отметку можно снять в карточке места.</p>
-        <p><b>Alt</b>Удерживайте в игре, чтобы пользоваться картой. Отпустите, чтобы вернуть управление камере.</p>
-        <p><b>Ctrl + Shift + M</b>Скрыть или вернуть атлас</p>
-        <p><b>Ctrl + Shift + F</b>Отметить выбранное место</p>
+        <p><b>{hotkeys.interact.label}</b>Удерживайте в игре, чтобы пользоваться картой. Отпустите, чтобы вернуть управление камере.</p>
+        <p><b>{hotkeys.toggle.label}</b>Скрыть или вернуть Атлас</p>
+        <p><b>{hotkeys.mark.label}</b>Отметить выбранное место</p>
         <p>Перетаскивайте окно за заголовок. Двойной щелчок меняет размер.</p>
       </>}
     </dialog>

@@ -328,7 +328,6 @@ export function SidebarContent({
           <header className="sidebar__head">
             <div className="sidebar__title-row">
               <div className="sidebar__heading">
-                <span className="sidebar__heading-mark" aria-hidden="true" />
                 <h2 className="sidebar__title">Реестр меток</h2>
               </div>
               <button

@@ -65,15 +65,15 @@ export function TopBar({
         type="button"
         className="brand"
         onClick={onHome}
-        aria-label="Silver Palace — Атлас Сильвернии. Вернуться к обзору карты"
+        aria-label="Атлас — карта Сильвернии. Вернуться к обзору карты"
         title="К обзору карты"
       >
         <span className="brand__crest">
-          <SilverPalaceCrest className="brand__emblem" size={42} />
+          <SilverPalaceCrest className="brand__emblem" size={38} />
         </span>
         <span className="brand__text">
-          <span className="brand__title">Silver Palace</span>
-          <span className="brand__sub">Атлас Сильвернии · интерактивная карта города</span>
+          <span className="brand__title">Атлас</span>
+          <span className="brand__sub">Сильверния · карта и оверлей</span>
         </span>
       </button>
       <span className="topbar__filigree" aria-hidden="true">

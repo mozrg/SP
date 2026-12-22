@@ -88,45 +88,95 @@
     display: none;
   }
 
-  /* Нижняя панель навигации: чёткий акцент активной вкладки */
-  .overlay-mode .app .mobile-dock {
-    padding: 3px 5px;
+  /* Нижняя панель навигации: единый стиль и синхронная подсветка с вкладками листа */
+  .app > .workspace > nav.mobile-dock {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
+    padding: 4px;
+    border: 1px solid rgba(235, 226, 210, 0.14);
+    border-radius: 10px;
+    background: #0e1420;
+    box-shadow: 0 12px 32px rgba(2, 5, 12, 0.72);
+  }
+
+  .overlay-mode .app > .workspace > nav.mobile-dock {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    gap: 3px;
+    padding: 4px 6px;
+    border: 0;
+    border-top: 1px solid rgba(206, 166, 106, 0.42);
     border-radius: 0;
-  }
-
-  .overlay-mode .app .mobile-dock__button {
-    min-height: 30px;
-    flex-direction: row;
-    gap: 6px;
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 11.5px;
-  }
-
-  .overlay-mode .app .mobile-dock__button--primary {
-    border-color: rgba(206, 166, 106, 0.35);
-    background: rgba(206, 166, 106, 0.1);
+    background: #0e1420;
     box-shadow: none;
-    color: var(--ivory, #ffeac1);
   }
 
-  .overlay-mode .app .mobile-dock__button--primary > svg {
-    color: var(--brass, #cea66a);
+  .app > .workspace > nav.mobile-dock .mobile-dock__button {
+    min-height: 36px;
+    flex-direction: row;
+    gap: 5px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #9ba7bc;
+    font: 500 12px/1 var(--font-ui);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   }
 
-  .overlay-mode .app .mobile-dock__button:hover {
-    background: rgba(234, 209, 152, 0.14);
+  .overlay-mode .app > .workspace > nav.mobile-dock .mobile-dock__button {
+    min-height: 28px;
+    height: 28px;
+    font-size: 11.5px;
+    border-radius: 4px;
   }
 
-  .mobile-dock__button.is-active {
-    border-color: rgba(234, 204, 146, 0.65) !important;
-    background: linear-gradient(180deg, rgba(206, 166, 106, 0.24), rgba(206, 166, 106, 0.1)) !important;
-    color: #fff2d4 !important;
+  .app > .workspace > nav.mobile-dock .mobile-dock__button > svg {
+    flex: none;
+    color: currentColor;
+    opacity: 0.85;
   }
 
-  .mobile-dock__button.is-active svg {
-    color: #ffe6b2 !important;
+  .app > .workspace > nav.mobile-dock .mobile-dock__button:hover {
+    background: rgba(235, 226, 210, 0.07);
+    color: #f4ebd8;
+  }
+
+  .app > .workspace > nav.mobile-dock .mobile-dock__button.is-active {
+    border-color: rgba(216, 180, 116, 0.52);
+    background: #1c2638;
+    box-shadow: inset 0 1px 0 rgba(255, 244, 220, 0.12);
+    color: #faf2e2;
+  }
+
+  .app > .workspace > nav.mobile-dock .mobile-dock__button.is-active > svg {
+    color: #dfc084;
+    opacity: 1;
+  }
+
+  .mobile-dock__pill {
+    flex: none;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(235, 226, 210, 0.1);
+    color: #d8c6a2;
+    font: 500 10px/1.25 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobile-dock__button.is-active .mobile-dock__pill {
+    background: rgba(216, 180, 116, 0.22);
+    color: #faf2e2;
+  }
+
+  .mobile-dock__state-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
   }
 }
 
@@ -177,10 +227,15 @@
 }
 
 .sheet-nav__tab[aria-selected='true'] {
-  border-color: rgba(226, 191, 132, 0.56);
-  background: linear-gradient(180deg, rgba(206, 166, 106, 0.26), rgba(164, 126, 72, 0.14));
-  color: #fff2d4;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 205, 0.2);
+  border-color: rgba(216, 180, 116, 0.52);
+  background: #1c2638;
+  color: #faf2e2;
+  box-shadow: inset 0 1px 0 rgba(255, 244, 220, 0.12);
+}
+
+.sheet-nav__tab[aria-selected='true'] svg {
+  color: #dfc084;
+  opacity: 1;
 }
 
 .sheet-nav__tab svg {
@@ -263,12 +318,10 @@
 }
 
 .quick-chips__label {
-  margin: 0 0 7px;
+  margin: 0 0 8px;
   color: var(--sp-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .quick-chips__list {
@@ -395,10 +448,8 @@
 
 .atlas-group-head__title {
   margin: 0;
-  color: #e6c68b;
-  font: 700 10.5px/1.1 var(--font-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: #e0be80;
+  font: 500 12px/1.2 var(--font-ui);
 }
 
 .atlas-group-head__count {
@@ -453,11 +504,10 @@
   gap: 8px;
   width: 100%;
   min-height: 36px;
-  padding: 5px 8px 5px 7px;
-  border: 1px solid rgba(154, 168, 198, 0.14);
-  border-left: 2.5px solid transparent;
+  padding: 6px 8px;
+  border: 1px solid rgba(235, 226, 210, 0.08);
   border-radius: 6px;
-  background: rgba(18, 26, 42, 0.62);
+  background: rgba(18, 25, 38, 0.72);
   color: #8f9bb3;
   text-align: left;
   cursor: pointer;
@@ -469,15 +519,14 @@
 }
 
 .cat-tile:hover {
-  background: rgba(29, 40, 64, 0.88);
-  border-color: rgba(206, 166, 106, 0.32);
+  background: rgba(28, 38, 56, 0.92);
+  border-color: rgba(235, 226, 210, 0.18);
   color: #e8e0d0;
 }
 
 .cat-tile.is-on {
-  border-color: rgba(206, 166, 106, 0.34);
-  border-left-color: var(--cat-color, #cea66a);
-  background: linear-gradient(90deg, rgba(206, 166, 106, 0.13) 0%, rgba(24, 34, 54, 0.86) 65%);
+  border-color: rgba(216, 180, 116, 0.36);
+  background: #1a2436;
   color: #f5ebd7;
 }
 
@@ -763,17 +812,26 @@
 .sp-hotkeys {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 6px;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.sp-hotkeys__hint {
+  margin: 0 0 6px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  color: #9aa7bf;
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .sp-hotkeys__row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding: 6px 0;
-  border-top: 1px solid rgba(206, 166, 106, 0.2);
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid rgba(235, 226, 210, 0.1);
   color: #dfd7c7;
   font-size: 12px;
   line-height: 1.35;
@@ -781,7 +839,87 @@
 
 .sp-hotkeys__row span {
   flex: 1;
-  min-width: 140px;
+  min-width: 0;
+}
+
+.game-dialog .sp-hotkeys__key,
+.sp-hotkeys__key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid rgba(216, 180, 116, 0.42);
+  border-radius: 5px;
+  background: #141d2c;
+  color: #f4dca8;
+  font: 500 11px/1 var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.game-dialog .sp-hotkeys__key:hover,
+.sp-hotkeys__key:hover {
+  border-color: rgba(235, 200, 136, 0.72);
+  background: #1e2a40;
+  color: #fff4dd;
+}
+
+.game-dialog .sp-hotkeys__key.is-recording,
+.sp-hotkeys__key.is-recording {
+  border-color: #7fdcd1;
+  background: rgba(127, 220, 209, 0.16);
+  color: #aef4eb;
+}
+
+.sp-hotkeys__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(235, 226, 210, 0.12);
+}
+
+.sp-hotkeys__esc {
+  color: #8b96ab;
+  font-size: 11px;
+}
+
+.game-dialog .sp-hotkeys__reset,
+.sp-hotkeys__reset {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(235, 226, 210, 0.16);
+  border-radius: 5px;
+  background: #141d2c;
+  color: #cbd4e2;
+  font: 500 11.5px/1 var(--font-ui);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.game-dialog .sp-hotkeys__reset:hover,
+.sp-hotkeys__reset:hover {
+  border-color: rgba(216, 180, 116, 0.45);
+  background: #1c273b;
+  color: #faf2e2;
+}
+
+.hotkey-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hotkey-head .help-dialog__section-title {
+  margin-bottom: 0;
 }
 
 /* ── Плавающая плашка активного района для лута по районам ───────────────── */
@@ -936,9 +1074,7 @@
 .sp-card__kicker {
   margin: 0;
   color: #d6b173;
-  font: 700 10px/1.2 var(--font-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 500 11.5px/1.25 var(--font-ui);
 }
 
 .sp-card__title {

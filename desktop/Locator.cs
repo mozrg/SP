@@ -34,6 +34,8 @@ static class Locator {
     static volatile bool cachePrefetching;
 
     static Point2d? lastOutdoor;
+    static double? lastOutdoorDeg;
+    static int fastTrackStreak;
     static Point? lastSavedOutdoor;
     static long lastPosSavedAt;
 
@@ -41,22 +43,29 @@ static class Locator {
     static Point? lastFloorPos;
     static int? lastFloorDeg;
     static FloorPlan[] floors;
+    static volatile string hintFloorId;
 
     const double MiniScale = 1.37;
     const double IndoorWorldPerMini = 0.364;
-    const double StayMinScore = 0.68;
-    const double WideStayMinScore = 0.70;
-    const double EnterBuildingMinScore = 0.69;
-    const double EnterLargeMinScore = 0.75;
-    const double GlobalBuildingMinScore = 0.74;
-    const double GlobalLargeMinScore = 0.80;
+    const double StayMinScore = 0.63;
+    const double WideStayMinScore = 0.68;
+    const double EnterBuildingMinScore = 0.65;
+    const double EnterLargeMinScore = 0.74;
+    const double GlobalBuildingMinScore = 0.72;
+    const double GlobalLargeMinScore = 0.78;
 
     const int LocalRegionSize = 760;
     const int LocalPrefetchDist = 155;
     const uint SiftCacheMagic = 0x53504631; // "SPF1"
 
-    static Mat indoorInnerMask, indoorBezelMask, indoorRimMask, indoorOuterMask;
+    static Mat indoorInnerMask, indoorBezelMask, indoorRimMask, indoorOuterMask, iconDilateKernel;
     static double indoorInnerArea, indoorBezelArea;
+
+    // Fast outdoor frame-to-frame tracker ring mask (half mini-res: 80x80 mini -> 69x69 ring).
+    static Mat fastRingU8, fastRingF32;
+    static double fastRingArea;
+    const int FastRingSize = 69;
+    const int FastRingPad = 34;
 
     static string CacheDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -65,6 +74,10 @@ static class Locator {
     static string SiftCachePath => Path.Combine(CacheDir, "map-sift-v1.bin");
     static string LastPosPath => Path.Combine(CacheDir, "last-pos.txt");
 
+    public static void SetHintFloor(string floorId) {
+        hintFloorId = string.IsNullOrWhiteSpace(floorId) ? null : floorId.Trim();
+    }
+
     static void EnsureGateMasks() {
         if(indoorInnerMask != null) return;
         indoorInnerMask = new Mat(160, 160, MatType.CV_8UC1, Scalar.Black);
@@ -72,10 +85,8 @@ static class Locator {
         Cv2.Circle(indoorInnerMask, new Point(80, 80), 16, Scalar.Black, -1);
         indoorInnerArea = Math.Max(1.0, Cv2.CountNonZero(indoorInnerMask));
 
-        // The game's golden compass bezel runs along r = 80.2..82.5 in the four diagonal arcs
-        // of the 160x160 minimap crop. Just inside (r = 76..79) is the dark interior rim and
-        // just outside (r = 83..86) is the scene backdrop. Checking the exact bezel contrast
-        // works even in tiny rooms where walls do not reach the outer edge of the minimap.
+        iconDilateKernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(5, 5));
+
         indoorBezelMask = new Mat(160, 160, MatType.CV_8UC1, Scalar.Black);
         indoorRimMask = new Mat(160, 160, MatType.CV_8UC1, Scalar.Black);
         indoorOuterMask = new Mat(160, 160, MatType.CV_8UC1, Scalar.Black);
@@ -90,15 +101,20 @@ static class Locator {
             }
         }
         indoorBezelArea = Math.Max(1.0, Cv2.CountNonZero(indoorBezelMask));
+
+        fastRingU8 = new Mat(FastRingSize, FastRingSize, MatType.CV_8UC1, Scalar.Black);
+        Cv2.Circle(fastRingU8, new Point(FastRingPad, FastRingPad), FastRingPad - 1, Scalar.White, -1);
+        Cv2.Circle(fastRingU8, new Point(FastRingPad, FastRingPad), 9, Scalar.Black, -1);
+        fastRingF32 = new Mat();
+        fastRingU8.ConvertTo(fastRingF32, MatType.CV_32FC1, 1.0 / 255.0);
+        fastRingArea = Math.Max(1.0, Cv2.CountNonZero(fastRingU8));
     }
 
-    static bool LooksIndoorMini(Mat miniBgr, Mat miniGray) {
+    static bool LooksIndoorMini(Mat miniBgr, Mat miniGray, out Mat chromaOut) {
         EnsureGateMasks();
-        // Indoor & sewer minimaps have a bright golden compass bezel ring at r = 80.2..82.5
-        // (absent in combat radar, world map & safe lock screens), low RGB chroma, and at least
-        // modest architectural contrast (std >= 4.5, allowing large open rooms like warehouses & ballrooms).
+        chromaOut = null;
         Cv2.MeanStdDev(miniGray, out _, out var stdScalar, indoorInnerMask);
-        if(stdScalar.Val0 < 4.5) return false;
+        if(stdScalar.Val0 < 4.2) return false;
 
         using var brightBezel = new Mat();
         Cv2.Compare(miniGray, 110.0, brightBezel, CmpTypes.GT);
@@ -117,7 +133,7 @@ static class Locator {
             using var maxAll = new Mat();
             using var min1 = new Mat();
             using var minAll = new Mat();
-            using var chroma = new Mat();
+            var chroma = new Mat();
             using var lowChroma = new Mat();
             Cv2.Max(ch[0], ch[1], max1);
             Cv2.Max(max1, ch[2], maxAll);
@@ -126,10 +142,38 @@ static class Locator {
             Cv2.Subtract(maxAll, minAll, chroma);
             Cv2.Compare(chroma, 18.0, lowChroma, CmpTypes.LE);
             Cv2.BitwiseAnd(lowChroma, indoorInnerMask, lowChroma);
-            return Cv2.CountNonZero(lowChroma) / indoorInnerArea >= 0.62;
+            bool ok = Cv2.CountNonZero(lowChroma) / indoorInnerArea >= 0.58;
+            if(ok) chromaOut = chroma;
+            else chroma.Dispose();
+            return ok;
         } finally {
             foreach(var c in ch) c.Dispose();
         }
+    }
+
+    // All 24 indoor floorplans are pure monochrome grayscale (90th pct chroma <= 6).
+    // Any high-chroma pixel inside the indoor minimap is a colored HUD/quest/pin/chest/NPC icon;
+    // neutralizing those pixels to the room's median floor gray prevents icons from breaking NCC.
+    static Mat SanitizeIndoorMini(Mat miniGray, Mat chroma) {
+        var clean = miniGray.Clone();
+        if(chroma == null || chroma.Empty()) return clean;
+        using var iconMask = new Mat();
+        Cv2.Compare(chroma, 22.0, iconMask, CmpTypes.GT);
+        Cv2.BitwiseAnd(iconMask, indoorInnerMask, iconMask);
+        int iconCount = Cv2.CountNonZero(iconMask);
+        if(iconCount <= 4 || iconCount > indoorInnerArea * 0.45) return clean;
+
+        using var dilated = new Mat();
+        Cv2.Dilate(iconMask, dilated, iconDilateKernel);
+        Cv2.BitwiseAnd(dilated, indoorInnerMask, dilated);
+        using var keepMask = new Mat();
+        Cv2.BitwiseNot(dilated, keepMask);
+        Cv2.BitwiseAnd(keepMask, indoorInnerMask, keepMask);
+        if(Cv2.CountNonZero(keepMask) < indoorInnerArea * 0.35) return clean;
+
+        double bgMean = Cv2.Mean(miniGray, keepMask).Val0;
+        clean.SetTo(new Scalar(bgMean), dilated);
+        return clean;
     }
 
     sealed class RingMask {
@@ -150,20 +194,35 @@ static class Locator {
             U8.ConvertTo(F32, MatType.CV_32FC1, 1.0 / 255.0);
             Area = Math.Max(1.0, Cv2.CountNonZero(U8));
             double sqrtArea = Math.Sqrt(Area);
-            MinMiniNorm = 4.0 * sqrtArea;
+            MinMiniNorm = 3.8 * sqrtArea;
             MinPatchNorm = 6.0 * sqrtArea;
             MinSmallPatchNorm = 3.5 * sqrtArea;
         }
     }
 
+    static readonly object maskLock = new object();
     static RingMask mask1x, maskHalf;
-    static RingMask GetMask(bool half) => half ? (maskHalf ??= new RingMask(0.5)) : (mask1x ??= new RingMask(1.0));
+    static RingMask GetMask(bool half) {
+        if(half) {
+            if(maskHalf != null) return maskHalf;
+            lock(maskLock) return maskHalf ??= new RingMask(0.5);
+        }
+        if(mask1x != null) return mask1x;
+        lock(maskLock) return mask1x ??= new RingMask(1.0);
+    }
+
+    sealed class CachedPatch {
+        public Mat PatchP, SafeStd, ValidMask;
+        public int ValidCount;
+    }
 
     sealed class FloorPlan {
         public string Id, LocationId;
         public double X, Y, W, H;
         public Mat Gray1x, GrayHalf;
-        public bool Loaded1x, LoadedHalf;
+        public CachedPatch FullPatch1x, FullPatchHalf;
+        readonly object loadLock = new object();
+        volatile bool loaded1x, loadedHalf, patched1x, patchedHalf;
 
         public bool IsLarge => W > 400 || H > 400;
 
@@ -171,34 +230,67 @@ static class Locator {
             p.X >= X - margin && p.X <= X + W + margin && p.Y >= Y - margin && p.Y <= Y + H + margin;
 
         public Mat Ensure(bool half) {
-            if(!Loaded1x) {
-                Loaded1x = true;
-                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"atlas","map","floors",Id+".webp");
-                if(File.Exists(path)) {
-                    using var raw = Cv2.ImRead(path,ImreadModes.Unchanged);
-                    if(!raw.Empty()) {
-                        using var gray = ToIndoorGray(raw);
-                        int w1 = Math.Max(32,(int)Math.Round(W));
-                        int h1 = Math.Max(32,(int)Math.Round(H));
-                        using var resized = new Mat();
-                        var interp = w1 < gray.Width ? InterpolationFlags.Area : InterpolationFlags.Linear;
-                        Cv2.Resize(gray,resized,new Size(w1,h1),0,0,interp);
-                        Gray1x = new Mat();
-                        resized.ConvertTo(Gray1x,MatType.CV_32FC1);
+            if(!loaded1x) {
+                lock(loadLock) {
+                    if(!loaded1x) {
+                        var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"atlas","map","floors",Id+".webp");
+                        if(File.Exists(path)) {
+                            using var raw = Cv2.ImRead(path,ImreadModes.Unchanged);
+                            if(!raw.Empty()) {
+                                using var gray = ToIndoorGray(raw);
+                                int w1 = Math.Max(32,(int)Math.Round(W));
+                                int h1 = Math.Max(32,(int)Math.Round(H));
+                                using var resized = new Mat();
+                                var interp = w1 < gray.Width ? InterpolationFlags.Area : InterpolationFlags.Linear;
+                                Cv2.Resize(gray,resized,new Size(w1,h1),0,0,interp);
+                                Gray1x = new Mat();
+                                resized.ConvertTo(Gray1x,MatType.CV_32FC1);
+                            }
+                        }
+                        loaded1x = true;
                     }
                 }
             }
             if(!half) return Gray1x;
-            if(!LoadedHalf) {
-                LoadedHalf = true;
-                if(Gray1x != null && !Gray1x.Empty()) {
-                    int wh = Math.Max(40,(int)Math.Round(W * 0.5));
-                    int hh = Math.Max(40,(int)Math.Round(H * 0.5));
-                    GrayHalf = new Mat();
-                    Cv2.Resize(Gray1x,GrayHalf,new Size(wh,hh),0,0,InterpolationFlags.Area);
+            if(!loadedHalf) {
+                lock(loadLock) {
+                    if(!loadedHalf) {
+                        if(Gray1x != null && !Gray1x.Empty()) {
+                            int wh = Math.Max(40,(int)Math.Round(W * 0.5));
+                            int hh = Math.Max(40,(int)Math.Round(H * 0.5));
+                            GrayHalf = new Mat();
+                            Cv2.Resize(Gray1x,GrayHalf,new Size(wh,hh),0,0,InterpolationFlags.Area);
+                        }
+                        loadedHalf = true;
+                    }
                 }
             }
             return GrayHalf;
+        }
+
+        public CachedPatch EnsureFullPatch(bool half, RingMask rm) {
+            if(!half) {
+                if(patched1x) return FullPatch1x;
+                lock(loadLock) {
+                    if(!patched1x) {
+                        var src = Ensure(false);
+                        if(src != null && !src.Empty())
+                            FullPatch1x = BuildPatchStats(src, rm, IsLarge ? rm.MinPatchNorm : rm.MinSmallPatchNorm);
+                        patched1x = true;
+                    }
+                    return FullPatch1x;
+                }
+            }
+            if(patchedHalf) return FullPatchHalf;
+            lock(loadLock) {
+                if(!patchedHalf) {
+                    var src = Ensure(true);
+                    if(src != null && !src.Empty())
+                        FullPatchHalf = BuildPatchStats(src, rm, IsLarge ? rm.MinPatchNorm : rm.MinSmallPatchNorm);
+                    patchedHalf = true;
+                }
+                return FullPatchHalf;
+            }
         }
 
         static Mat ToIndoorGray(Mat raw) {
@@ -213,7 +305,6 @@ static class Locator {
                     using var alphaF = new Mat();
                     graySrc.ConvertTo(srcF,MatType.CV_32F);
                     channels[3].ConvertTo(alphaF,MatType.CV_32F,1.0/255.0);
-                    // Composite transparent floorplan over the in-game dark minimap backdrop.
                     using var blended = new Mat();
                     Cv2.Multiply(srcF,alphaF,blended);
                     using var inv = new Mat();
@@ -234,6 +325,35 @@ static class Locator {
             else raw.CopyTo(outGray);
             return outGray;
         }
+    }
+
+    static CachedPatch BuildPatchStats(Mat roi, RingMask rm, double minPatchNorm) {
+        var patchP = new Mat();
+        Cv2.CopyMakeBorder(roi, patchP, rm.Pad, rm.Pad, rm.Pad, rm.Pad, BorderTypes.Constant, new Scalar(34.0));
+        using var sumP = new Mat();
+        using var patchSq = new Mat();
+        using var sumP2 = new Mat();
+        using var meanSq = new Mat();
+        using var varP = new Mat();
+        using var stdP = new Mat();
+        Cv2.MatchTemplate(patchP, rm.F32, sumP, TemplateMatchModes.CCorr);
+        Cv2.Multiply(patchP, patchP, patchSq);
+        Cv2.MatchTemplate(patchSq, rm.F32, sumP2, TemplateMatchModes.CCorr);
+        Cv2.Multiply(sumP, sumP, meanSq, 1.0 / rm.Area);
+        Cv2.Subtract(sumP2, meanSq, varP);
+        Cv2.Max(varP, 0.0, varP);
+        Cv2.Sqrt(varP, stdP);
+        var validMask = new Mat();
+        Cv2.Compare(stdP, minPatchNorm, validMask, CmpTypes.GE);
+        int validCount = Cv2.CountNonZero(validMask);
+        var safeStd = new Mat();
+        Cv2.Max(stdP, 1e-5, safeStd);
+        return new CachedPatch {
+            PatchP = patchP,
+            SafeStd = safeStd,
+            ValidMask = validMask,
+            ValidCount = validCount,
+        };
     }
 
     static FloorPlan[] LoadFloors() {
@@ -336,9 +456,7 @@ static class Locator {
             }
             if(File.Exists(target)) File.Delete(target);
             File.Move(tmp, target);
-        } catch {
-            // Disk cache is purely a startup accelerator; ignore I/O errors.
-        }
+        } catch { }
     }
 
     static Point? LoadLastPos() {
@@ -407,8 +525,6 @@ static class Locator {
         }
     }
 
-    // Pre-warms global SIFT cache, FLANN KD-tree, floor registry, and last known outdoor street
-    // immediately on app startup so the very first in-game frame locks instantaneously.
     public static void Warmup() {
         try {
             EnsureGlobal();
@@ -429,18 +545,17 @@ static class Locator {
                 }
             }
             if(floors != null) {
-                foreach(var f in floors) {
-                    if(f.IsLarge) f.Ensure(true);
-                }
+                var rm1 = GetMask(false);
+                var rmHalf = GetMask(true);
+                Parallel.ForEach(floors, f => {
+                    if(f.IsLarge) f.EnsureFullPatch(true, rmHalf);
+                    else f.EnsureFullPatch(false, rm1);
+                });
             }
-        } catch {
-            // Best-effort background warmup; regular LocateFloor retries lazily if needed.
-        }
+        } catch { }
     }
 
     static Point BuildRegion(Point center, int size, Mat features, out KeyPoint[] local, SIFT customSift = null) {
-        // Compute local features at the actual HUD scale. Reusing the half-size
-        // global features loses fine roof details, especially with several icons.
         var topLeft = new Point(Math.Max(0, Math.Min(map.Width - size, center.X - size / 2)),
             Math.Max(0, Math.Min(map.Height - size, center.Y - size / 2)));
         using var region = new Mat(map, new Rect(topLeft.X, topLeft.Y, size, size));
@@ -454,8 +569,6 @@ static class Locator {
         return topLeft;
     }
 
-    // Never blocks the live tracking hot path: if local cache is missing or shifted,
-    // immediately kick off a background rebuild while returning the matched pose in ~30ms.
     static void UpdateLocalCache(Point center) {
         if(cachePrefetching) return;
         bool needBuild;
@@ -485,7 +598,110 @@ static class Locator {
         });
     }
 
-    // Rotated test view centred on document #40000, with the player icon masked.
+    // Ultra-fast (~1.8-2.5ms) sub-pixel outdoor frame-to-frame tracker using half-scale masked NCC
+    // around the last SIFT-anchored pose. Eliminates 25ms SIFT stutter during continuous movement.
+    static (Point2d pos, double deg, double score)? TrackOutdoorFast(Mat miniGray, Point2d anchor, double anchorDeg) {
+        const double worldPerPix = MiniScale * 2.0; // 2.74 world px per half-mini px
+        const int searchRad = 14; // +-38 world px per 25ms tick
+        int patchPix = FastRingSize + searchRad * 2; // 97x97
+        int worldSpan = (int)Math.Ceiling(patchPix * worldPerPix);
+        int wx0 = (int)Math.Floor(anchor.X - worldSpan * 0.5);
+        int wy0 = (int)Math.Floor(anchor.Y - worldSpan * 0.5);
+        if(wx0 < 0 || wy0 < 0 || wx0 + worldSpan >= map.Width || wy0 + worldSpan >= map.Height) return null;
+
+        using var worldRoi = new Mat(map, new Rect(wx0, wy0, worldSpan, worldSpan));
+        using var patchU8 = new Mat();
+        Cv2.Resize(worldRoi, patchU8, new Size(patchPix, patchPix), 0, 0, InterpolationFlags.Area);
+        using var patchF = new Mat();
+        patchU8.ConvertTo(patchF, MatType.CV_32FC1);
+
+        using var sumP = new Mat();
+        using var patchSq = new Mat();
+        using var sumP2 = new Mat();
+        using var meanSq = new Mat();
+        using var varP = new Mat();
+        using var stdP = new Mat();
+        using var safeStd = new Mat();
+        Cv2.MatchTemplate(patchF, fastRingF32, sumP, TemplateMatchModes.CCorr);
+        Cv2.Multiply(patchF, patchF, patchSq);
+        Cv2.MatchTemplate(patchSq, fastRingF32, sumP2, TemplateMatchModes.CCorr);
+        Cv2.Multiply(sumP, sumP, meanSq, 1.0 / fastRingArea);
+        Cv2.Subtract(sumP2, meanSq, varP);
+        Cv2.Max(varP, 0.0, varP);
+        Cv2.Sqrt(varP, stdP);
+        Cv2.Max(stdP, 1e-5, safeStd);
+
+        using var rot8 = new Mat();
+        using var rotF = new Mat();
+        using var tZm = new Mat();
+        using var cc = new Mat();
+        using var ncc = new Mat();
+
+        double bestScore = -1;
+        double bestDeg = anchorDeg;
+        Point bestLoc = default;
+        Mat bestNcc = null;
+
+        try {
+            void Eval(double deg) {
+                // Rotate mini (screen) by -deg into north-up map orientation, downscaled 0.5x.
+                using var m = Cv2.GetRotationMatrix2D(new Point2f(80, 80), -deg, 0.5);
+                m.Set(0, 2, m.At<double>(0, 2) + FastRingPad - 80);
+                m.Set(1, 2, m.At<double>(1, 2) + FastRingPad - 80);
+                Cv2.WarpAffine(miniGray, rot8, m, new Size(FastRingSize, FastRingSize), InterpolationFlags.Area);
+                double mu = Cv2.Mean(rot8, fastRingU8).Val0;
+                rot8.ConvertTo(rotF, MatType.CV_32FC1);
+                Cv2.Subtract(rotF, new Scalar(mu), rotF);
+                Cv2.Multiply(rotF, fastRingF32, tZm);
+                double normT = Cv2.Norm(tZm, NormTypes.L2);
+                if(normT < 6.0 * Math.Sqrt(fastRingArea)) return;
+                Cv2.MatchTemplate(patchF, tZm, cc, TemplateMatchModes.CCorr);
+                Cv2.Divide(cc, safeStd, ncc, 1.0 / normT);
+                Cv2.MinMaxLoc(ncc, out _, out double maxV, out _, out Point maxLoc);
+                if(maxV > bestScore) {
+                    bestScore = maxV;
+                    bestDeg = deg;
+                    bestLoc = maxLoc;
+                    bestNcc?.Dispose();
+                    bestNcc = ncc.Clone();
+                }
+            }
+
+            for(int d = -8; d <= 8; d += 4) Eval(anchorDeg + d);
+            if(bestScore < 0.65) return null;
+            double mid = bestDeg;
+            Eval(mid - 2);
+            Eval(mid + 2);
+            mid = bestDeg;
+            Eval(mid - 1);
+            Eval(mid + 1);
+            if(bestScore < 0.78 || bestNcc == null) return null;
+
+            // Parabolic sub-pixel interpolation around peak for silky-smooth sub-pixel accuracy.
+            double sx = bestLoc.X, sy = bestLoc.Y;
+            if(bestLoc.X > 0 && bestLoc.X < bestNcc.Cols - 1) {
+                double l = bestNcc.At<float>(bestLoc.Y, bestLoc.X - 1);
+                double c = bestNcc.At<float>(bestLoc.Y, bestLoc.X);
+                double r = bestNcc.At<float>(bestLoc.Y, bestLoc.X + 1);
+                double den = l - 2 * c + r;
+                if(Math.Abs(den) > 1e-6) sx += Math.Max(-0.5, Math.Min(0.5, 0.5 * (l - r) / den));
+            }
+            if(bestLoc.Y > 0 && bestLoc.Y < bestNcc.Rows - 1) {
+                double u = bestNcc.At<float>(bestLoc.Y - 1, bestLoc.X);
+                double c = bestNcc.At<float>(bestLoc.Y, bestLoc.X);
+                double d = bestNcc.At<float>(bestLoc.Y + 1, bestLoc.X);
+                double den = u - 2 * c + d;
+                if(Math.Abs(den) > 1e-6) sy += Math.Max(-0.5, Math.Min(0.5, 0.5 * (u - d) / den));
+            }
+
+            double wx = wx0 + ((sx + FastRingPad + 0.5) / patchPix) * worldSpan;
+            double wy = wy0 + ((sy + FastRingPad + 0.5) / patchPix) * worldSpan;
+            return (new Point2d(wx, wy), NormalizeDeg(bestDeg), bestScore);
+        } finally {
+            bestNcc?.Dispose();
+        }
+    }
+
     public static byte[] TestFrame(int x = 4008,int y = 1148) {
         using var mapImg = Cv2.ImRead(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"silvernia.webp"),ImreadModes.Grayscale);
         using var transform = Cv2.GetRotationMatrix2D(new Point2f(x,y),63,1/1.37);
@@ -505,7 +721,8 @@ static class Locator {
         var rm = GetMask(half);
 
         int ix0 = 0, iy0 = 0, ix1 = src.Width, iy1 = src.Height;
-        if(center.HasValue && radiusW > 0) {
+        bool useFullCache = !(center.HasValue && radiusW > 0);
+        if(!useFullCache) {
             double rx0 = Math.Max(floor.X, center.Value.X - radiusW);
             double ry0 = Math.Max(floor.Y, center.Value.Y - radiusW);
             double rx1 = Math.Min(floor.X + floor.W, center.Value.X + radiusW);
@@ -516,91 +733,87 @@ static class Locator {
             ix1 = Math.Min(src.Width, (int)Math.Ceiling((rx1 - floor.X) / floor.W * src.Width));
             iy1 = Math.Min(src.Height, (int)Math.Ceiling((ry1 - floor.Y) / floor.H * src.Height));
             if(ix1 - ix0 < 4 || iy1 - iy0 < 4) return (-1, default, 0);
+            if(ix0 == 0 && iy0 == 0 && ix1 == src.Width && iy1 == src.Height) useFullCache = true;
         }
 
-        using var roi = new Mat(src, new Rect(ix0, iy0, ix1 - ix0, iy1 - iy0));
-        using var patchP = new Mat();
-        Cv2.CopyMakeBorder(roi, patchP, rm.Pad, rm.Pad, rm.Pad, rm.Pad, BorderTypes.Constant, new Scalar(34.0));
-
-        using var sumP = new Mat();
-        using var patchSq = new Mat();
-        using var sumP2 = new Mat();
-        using var meanSq = new Mat();
-        using var varP = new Mat();
-        using var stdP = new Mat();
-        using var safeStd = new Mat();
-        using var validMask = new Mat();
-        Cv2.MatchTemplate(patchP, rm.F32, sumP, TemplateMatchModes.CCorr);
-        Cv2.Multiply(patchP, patchP, patchSq);
-        Cv2.MatchTemplate(patchSq, rm.F32, sumP2, TemplateMatchModes.CCorr);
-        Cv2.Multiply(sumP, sumP, meanSq, 1.0 / rm.Area);
-        Cv2.Subtract(sumP2, meanSq, varP);
-        Cv2.Max(varP, 0.0, varP);
-        Cv2.Sqrt(varP, stdP);
-        Cv2.Compare(stdP, floor.IsLarge ? rm.MinPatchNorm : rm.MinSmallPatchNorm, validMask, CmpTypes.GE);
-        if(Cv2.CountNonZero(validMask) == 0) return (-1, default, 0);
-        Cv2.Max(stdP, 1e-5, safeStd);
-
-        double scale = IndoorWorldPerMini * rm.Ppw;
-        using var rot8 = new Mat();
-        using var rotF = new Mat();
-        using var tZm = new Mat();
-        using var cc = new Mat();
-        using var ncc = new Mat();
-        bool lowContrast = false;
-
-        (double score, Point loc) Eval(int deg) {
-            if(lowContrast) return (-1, default);
-            using var m = Cv2.GetRotationMatrix2D(new Point2f(80, 80), deg, scale);
-            m.Set(0, 2, m.At<double>(0, 2) + rm.Pad - 80);
-            m.Set(1, 2, m.At<double>(1, 2) + rm.Pad - 80);
-            Cv2.WarpAffine(mini, rot8, m, new Size(rm.Size, rm.Size), InterpolationFlags.Area);
-            double mu = Cv2.Mean(rot8, rm.U8).Val0;
-            rot8.ConvertTo(rotF, MatType.CV_32FC1);
-            Cv2.Subtract(rotF, new Scalar(mu), rotF);
-            Cv2.Multiply(rotF, rm.F32, tZm);
-            double normT = Cv2.Norm(tZm, NormTypes.L2);
-            if(normT < rm.MinMiniNorm) { lowContrast = true; return (-1, default); }
-            Cv2.MatchTemplate(patchP, tZm, cc, TemplateMatchModes.CCorr);
-            Cv2.Divide(cc, safeStd, ncc, 1.0 / normT);
-            Cv2.MinMaxLoc(ncc, out _, out double maxV, out _, out Point maxLoc, validMask);
-            return (maxV, maxLoc);
+        CachedPatch stats;
+        bool ownsStats = false;
+        if(useFullCache) {
+            stats = floor.EnsureFullPatch(half, rm);
+            if(stats == null || stats.ValidCount == 0) return (-1, default, 0);
+        } else {
+            using var roi = new Mat(src, new Rect(ix0, iy0, ix1 - ix0, iy1 - iy0));
+            stats = BuildPatchStats(roi, rm, floor.IsLarge ? rm.MinPatchNorm : rm.MinSmallPatchNorm);
+            ownsStats = true;
         }
 
-        double bestScore = -1;
-        int bestDeg = 0;
-        Point bestLoc = default;
-        void TryAngle(int deg) {
-            var r = Eval(deg);
-            if(r.score > bestScore) { bestScore = r.score; bestDeg = deg; bestLoc = r.loc; }
-        }
+        try {
+            if(stats.ValidCount == 0) return (-1, default, 0);
+            double scale = IndoorWorldPerMini * rm.Ppw;
+            using var rot8 = new Mat();
+            using var rotF = new Mat();
+            using var tZm = new Mat();
+            using var cc = new Mat();
+            using var ncc = new Mat();
+            bool lowContrast = false;
 
-        if(singleAngle && hintDeg.HasValue) {
-            TryAngle(hintDeg.Value);
-        } else if(hintDeg.HasValue) {
-            for(int d = hintDeg.Value - 48; d <= hintDeg.Value + 48 && !lowContrast; d += 8) TryAngle(d);
-            int mid = bestDeg;
-            for(int d = mid - 6; d <= mid + 6 && !lowContrast; d += 2) if(d != mid) TryAngle(d);
-            if(!lowContrast && bestScore < 0.84) {
+            (double score, Point loc) Eval(int deg) {
+                if(lowContrast) return (-1, default);
+                using var m = Cv2.GetRotationMatrix2D(new Point2f(80, 80), deg, scale);
+                m.Set(0, 2, m.At<double>(0, 2) + rm.Pad - 80);
+                m.Set(1, 2, m.At<double>(1, 2) + rm.Pad - 80);
+                Cv2.WarpAffine(mini, rot8, m, new Size(rm.Size, rm.Size), InterpolationFlags.Area);
+                double mu = Cv2.Mean(rot8, rm.U8).Val0;
+                rot8.ConvertTo(rotF, MatType.CV_32FC1);
+                Cv2.Subtract(rotF, new Scalar(mu), rotF);
+                Cv2.Multiply(rotF, rm.F32, tZm);
+                double normT = Cv2.Norm(tZm, NormTypes.L2);
+                if(normT < rm.MinMiniNorm) { lowContrast = true; return (-1, default); }
+                Cv2.MatchTemplate(stats.PatchP, tZm, cc, TemplateMatchModes.CCorr);
+                Cv2.Divide(cc, stats.SafeStd, ncc, 1.0 / normT);
+                Cv2.MinMaxLoc(ncc, out _, out double maxV, out _, out Point maxLoc, stats.ValidMask);
+                return (maxV, maxLoc);
+            }
+
+            double bestScore = -1;
+            int bestDeg = 0;
+            Point bestLoc = default;
+            void TryAngle(int deg) {
+                var r = Eval(deg);
+                if(r.score > bestScore) { bestScore = r.score; bestDeg = deg; bestLoc = r.loc; }
+            }
+
+            if(singleAngle && hintDeg.HasValue) {
+                TryAngle(hintDeg.Value);
+            } else if(hintDeg.HasValue) {
+                for(int d = hintDeg.Value - 48; d <= hintDeg.Value + 48 && !lowContrast; d += 8) TryAngle(d);
+                int mid = bestDeg;
+                for(int d = mid - 6; d <= mid + 6 && !lowContrast; d += 2) if(d != mid) TryAngle(d);
+                if(!lowContrast && bestScore < 0.84) {
+                    for(int d = 0; d < 360 && !lowContrast; d += 8) TryAngle(d);
+                    mid = bestDeg;
+                    for(int d = mid - 6; d <= mid + 6 && !lowContrast; d += 2) if(d != mid) TryAngle(d);
+                }
+            } else if(half) {
+                for(int d = 0; d < 360 && !lowContrast; d += 15) TryAngle(d);
+            } else {
                 for(int d = 0; d < 360 && !lowContrast; d += 8) TryAngle(d);
-                mid = bestDeg;
+                int mid = bestDeg;
                 for(int d = mid - 6; d <= mid + 6 && !lowContrast; d += 2) if(d != mid) TryAngle(d);
             }
-        } else if(half) {
-            for(int d = 0; d < 360 && !lowContrast; d += 15) TryAngle(d);
-        } else {
-            // 8-deg coarse sweep catches narrow (~8-10 deg) wall peaks inside large sparse rooms
-            // like warehouses and ballrooms without missing between coarse steps.
-            for(int d = 0; d < 360 && !lowContrast; d += 8) TryAngle(d);
-            int mid = bestDeg;
-            for(int d = mid - 6; d <= mid + 6 && !lowContrast; d += 2) if(d != mid) TryAngle(d);
-        }
 
-        if(bestScore <= 0) return (-1, default, 0);
-        int wx = (int)Math.Round(floor.X + ((ix0 + bestLoc.X) / (double)src.Width) * floor.W);
-        int wy = (int)Math.Round(floor.Y + ((iy0 + bestLoc.Y) / (double)src.Height) * floor.H);
-        int normDeg = ((bestDeg % 360) + 360) % 360;
-        return (bestScore, new Point(wx, wy), normDeg);
+            if(bestScore <= 0) return (-1, default, 0);
+            int wx = (int)Math.Round(floor.X + ((ix0 + bestLoc.X) / (double)src.Width) * floor.W);
+            int wy = (int)Math.Round(floor.Y + ((iy0 + bestLoc.Y) / (double)src.Height) * floor.H);
+            int normDeg = ((bestDeg % 360) + 360) % 360;
+            return (bestScore, new Point(wx, wy), normDeg);
+        } finally {
+            if(ownsStats) {
+                stats.PatchP.Dispose();
+                stats.SafeStd.Dispose();
+                stats.ValidMask.Dispose();
+            }
+        }
     }
 
     static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
@@ -655,6 +868,37 @@ static class Locator {
         return (new Point((int)Math.Round(res.Position.Value.X), (int)Math.Round(res.Position.Value.Y)), res.FloorId);
     }
 
+    static (FloorPlan floor, double score, Point pos, int deg) MatchLocationGroup(
+        Mat cleanMini, FloorPlan[] locFloors, Point? nearPt, double minBuilding, double minLarge) {
+        if(locFloors[0].IsLarge) {
+            var coarse = MatchFloorNcc(cleanMini, locFloors[0], true, nearPt, nearPt.HasValue ? 240 : 0, null);
+            double coarseMin = nearPt.HasValue ? 0.60 : 0.65;
+            if(coarse.score >= coarseMin) {
+                var fine = MatchFloorNcc(cleanMini, locFloors[0], false, coarse.pos, nearPt.HasValue ? 55 : 85, coarse.deg);
+                if(fine.score >= minLarge) {
+                    var winner = locFloors[0];
+                    var winHit = fine;
+                    for(int i = 1; i < locFloors.Length; i++) {
+                        var sib = MatchFloorNcc(cleanMini, locFloors[i], false, fine.pos, 16, fine.deg, singleAngle: true);
+                        if(sib.score > winHit.score + 0.03) { winner = locFloors[i]; winHit = sib; }
+                    }
+                    return (winner, winHit.score, winHit.pos, winHit.deg);
+                }
+            }
+            return (null, -1, default, 0);
+        }
+        FloorPlan best = null;
+        (double score, Point pos, int deg) bestHit = (-1, default, 0);
+        foreach(var floor in locFloors) {
+            var hit = MatchFloorNcc(cleanMini, floor, false, null, 0, null);
+            if(hit.score >= minBuilding && hit.score > bestHit.score) {
+                best = floor;
+                bestHit = hit;
+            }
+        }
+        return (best, bestHit.score, bestHit.pos, bestHit.deg);
+    }
+
     public static LiveResult LocateMat(Mat frameBgr, bool tracking = false) {
         if(frameBgr == null || frameBgr.Empty()) return default;
         EnsureGlobal();
@@ -664,15 +908,33 @@ static class Locator {
         if(miniBgr.Empty()) Cv2.Resize(frameBgr, miniBgr, new Size(160, 160), 0, 0, InterpolationFlags.Area);
         using var mini = new Mat();
         Cv2.CvtColor(miniBgr, mini, ColorConversionCodes.BGR2GRAY);
-        bool indoorMini = LooksIndoorMini(miniBgr, mini);
+        bool indoorMini = LooksIndoorMini(miniBgr, mini, out var chromaMat);
+        using var cleanIndoor = indoorMini ? SanitizeIndoorMini(mini, chromaMat) : null;
+        chromaMat?.Dispose();
         var allFloors = LoadFloors();
+
+        // 0. Ultra-fast (~2ms) outdoor frame-to-frame tracker when actively moving outdoors.
+        // Anchors via SIFT every 12 frames (~300ms) or whenever score drops below 0.78.
+        if(tracking && !indoorMini && currentFloor == null && lastOutdoor.HasValue && lastOutdoorDeg.HasValue && fastTrackStreak < 12) {
+            var fast = TrackOutdoorFast(mini, lastOutdoor.Value, lastOutdoorDeg.Value);
+            if(fast.HasValue) {
+                fastTrackStreak++;
+                lastOutdoor = fast.Value.pos;
+                lastOutdoorDeg = fast.Value.deg;
+                var rounded = new Point((int)Math.Round(fast.Value.pos.X), (int)Math.Round(fast.Value.pos.Y));
+                UpdateLocalCache(rounded);
+                PersistLastPos(rounded);
+                return new LiveResult(fast.Value.pos, null, fast.Value.deg, true);
+            }
+        }
+        fastTrackStreak = 0;
 
         // 1. If already indoors and the minimap is a real indoor map, track current/sibling floors first.
         if(currentFloor != null && indoorMini) {
-            var stay = MatchFloorNcc(mini, currentFloor, false, lastFloorPos, 85, lastFloorDeg);
+            var stay = MatchFloorNcc(cleanIndoor, currentFloor, false, lastFloorPos, 90, lastFloorDeg);
             bool stayOk = stay.score >= StayMinScore;
             if(!stayOk && lastFloorPos.HasValue) {
-                var wider = MatchFloorNcc(mini, currentFloor, false, currentFloor.IsLarge ? lastFloorPos : (Point?)null, currentFloor.IsLarge ? 240 : 0, null);
+                var wider = MatchFloorNcc(cleanIndoor, currentFloor, false, currentFloor.IsLarge ? lastFloorPos : (Point?)null, currentFloor.IsLarge ? 250 : 0, null);
                 if(wider.score >= WideStayMinScore) { stay = wider; stayOk = true; }
             }
             if(stayOk) {
@@ -681,9 +943,9 @@ static class Locator {
                 if(stay.score < 0.96) {
                     foreach(var sibling in allFloors.Where(f => f != currentFloor && f.LocationId == currentFloor.LocationId)) {
                         var sib = !currentFloor.IsLarge && stay.score < 0.90
-                            ? MatchFloorNcc(mini, sibling, false, null, 0, lastFloorDeg)
-                            : MatchFloorNcc(mini, sibling, false, stay.pos, 16, stay.deg, singleAngle: true);
-                        if(sib.score >= 0.68 && sib.score > winHit.score + 0.025) {
+                            ? MatchFloorNcc(cleanIndoor, sibling, false, null, 0, lastFloorDeg)
+                            : MatchFloorNcc(cleanIndoor, sibling, false, stay.pos, 16, stay.deg, singleAngle: true);
+                        if(sib.score >= 0.65 && sib.score > winHit.score + 0.025) {
                             winner = sibling;
                             winHit = sib;
                         }
@@ -697,7 +959,7 @@ static class Locator {
             FloorPlan bestSib = null;
             (double score, Point pos, int deg) bestSibHit = (-1, default, 0);
             foreach(var sibling in allFloors.Where(f => f != currentFloor && f.LocationId == currentFloor.LocationId)) {
-                var moved = MatchFloorNcc(mini, sibling, false, sibling.IsLarge ? lastFloorPos : (Point?)null, sibling.IsLarge ? 120 : 0, lastFloorDeg);
+                var moved = MatchFloorNcc(cleanIndoor, sibling, false, sibling.IsLarge ? lastFloorPos : (Point?)null, sibling.IsLarge ? 130 : 0, lastFloorDeg);
                 double need = sibling.IsLarge ? EnterLargeMinScore : EnterBuildingMinScore;
                 if(moved.score >= need && moved.score > bestSibHit.score) {
                     bestSib = sibling;
@@ -712,11 +974,27 @@ static class Locator {
             }
         }
 
+        // 1b. If user manually selected a floor on the map, check that location immediately (~15-30ms).
+        var manualId = hintFloorId;
+        if(indoorMini && manualId != null) {
+            var manualFloor = allFloors.FirstOrDefault(f => f.Id == manualId);
+            if(manualFloor != null && manualFloor != currentFloor) {
+                var grp = allFloors.Where(f => f.LocationId == manualFloor.LocationId).ToArray();
+                var hit = MatchLocationGroup(cleanIndoor, grp, null, EnterBuildingMinScore, EnterLargeMinScore);
+                if(hit.floor != null) {
+                    currentFloor = hit.floor;
+                    lastFloorPos = hit.pos;
+                    lastFloorDeg = hit.deg;
+                    return new LiveResult(new Point2d(hit.pos.X, hit.pos.Y), hit.floor.Id, NormalizeDeg(-hit.deg), true);
+                }
+            }
+        }
+
         using var query = new Mat();
         KeyPoint[] points;
         lock(siftLock) sharedSift.DetectAndCompute(mini, queryMask, out points, query);
 
-        // 2. Try fast outdoor local cache (takes ~4-10ms with reused BFMatcher & zero cache rebuild stall).
+        // 2. Try fast outdoor local SIFT cache (~6-12ms).
         Point2d? answer = null;
         double? heading = null;
         bool strong = false;
@@ -743,6 +1021,7 @@ static class Locator {
             lastFloorPos = null;
             lastFloorDeg = null;
             lastOutdoor = answer;
+            lastOutdoorDeg = heading;
             var rounded = new Point((int)Math.Round(answer.Value.X), (int)Math.Round(answer.Value.Y));
             UpdateLocalCache(rounded);
             PersistLastPos(rounded);
@@ -752,43 +1031,36 @@ static class Locator {
         // 3. Just entered a building/sewer near the last outdoor position: check nearby floors immediately.
         if(indoorMini && lastOutdoor.HasValue) {
             var lastPt = new Point((int)Math.Round(lastOutdoor.Value.X), (int)Math.Round(lastOutdoor.Value.Y));
-            FloorPlan bestEnter = null;
-            (double score, Point pos, int deg) bestEnterHit = (-1, default, 0);
-            foreach(var group in allFloors.Where(f => f != currentFloor && f.Near(lastOutdoor.Value, 140)).GroupBy(f => f.LocationId)) {
-                var locFloors = group.ToArray();
-                if(locFloors[0].IsLarge) {
-                    var coarse = MatchFloorNcc(mini, locFloors[0], true, lastPt, 240, null);
-                    if(coarse.score >= 0.62) {
-                        var first = MatchFloorNcc(mini, locFloors[0], false, coarse.pos, 50, coarse.deg);
-                        if(first.score >= EnterLargeMinScore) {
-                            var winner = locFloors[0];
-                            var winHit = first;
-                            for(int i = 1; i < locFloors.Length; i++) {
-                                var sib = MatchFloorNcc(mini, locFloors[i], false, first.pos, 16, first.deg, singleAngle: true);
-                                if(sib.score > winHit.score + 0.03) { winner = locFloors[i]; winHit = sib; }
+            var nearGroups = allFloors
+                .Where(f => f != currentFloor && f.Near(lastOutdoor.Value, 190))
+                .GroupBy(f => f.LocationId)
+                .Select(g => g.ToArray())
+                .ToArray();
+            if(nearGroups.Length > 0) {
+                object bestLock = new object();
+                FloorPlan bestEnter = null;
+                (double score, Point pos, int deg) bestEnterHit = (-1, default, 0);
+                Parallel.ForEach(nearGroups, grp => {
+                    var hit = MatchLocationGroup(cleanIndoor, grp, lastPt, EnterBuildingMinScore, EnterLargeMinScore);
+                    if(hit.floor != null) {
+                        lock(bestLock) {
+                            if(hit.score > bestEnterHit.score) {
+                                bestEnter = hit.floor;
+                                bestEnterHit = (hit.score, hit.pos, hit.deg);
                             }
-                            if(winHit.score > bestEnterHit.score) { bestEnter = winner; bestEnterHit = winHit; }
                         }
                     }
-                    continue;
+                });
+                if(bestEnter != null) {
+                    currentFloor = bestEnter;
+                    lastFloorPos = bestEnterHit.pos;
+                    lastFloorDeg = bestEnterHit.deg;
+                    return new LiveResult(new Point2d(bestEnterHit.pos.X, bestEnterHit.pos.Y), bestEnter.Id, NormalizeDeg(-bestEnterHit.deg), true);
                 }
-                foreach(var floor in locFloors) {
-                    var hit = MatchFloorNcc(mini, floor, false, null, 0, null);
-                    if(hit.score >= EnterBuildingMinScore && hit.score > bestEnterHit.score) {
-                        bestEnter = floor;
-                        bestEnterHit = hit;
-                    }
-                }
-            }
-            if(bestEnter != null) {
-                currentFloor = bestEnter;
-                lastFloorPos = bestEnterHit.pos;
-                lastFloorDeg = bestEnterHit.deg;
-                return new LiveResult(new Point2d(bestEnterHit.pos.X, bestEnterHit.pos.Y), bestEnter.Id, NormalizeDeg(-bestEnterHit.deg), true);
             }
         }
 
-        // 4. Rate-limited global search (ultra-fast FLANN KD-tree outdoor first, then remaining indoor floors).
+        // 4. Rate-limited global search (FLANN outdoor first, then parallel global indoor scan).
         if(!tracking || clock.ElapsedMilliseconds >= nextGlobal) {
             if(points.Length >= 10) {
                 answer = Match(query, points, descriptors, landmarks, 2, default, useFlann: true, isLocal: false,
@@ -815,44 +1087,35 @@ static class Locator {
                 lastFloorPos = null;
                 lastFloorDeg = null;
                 lastOutdoor = answer;
+                lastOutdoorDeg = heading;
                 var rounded = new Point((int)Math.Round(answer.Value.X), (int)Math.Round(answer.Value.Y));
                 UpdateLocalCache(rounded);
                 PersistLastPos(rounded);
                 return new LiveResult(answer, null, heading, strong);
             }
             if(indoorMini && (!tracking || clock.ElapsedMilliseconds >= nextGlobalIndoor)) {
+                var groups = allFloors
+                    .GroupBy(f => f.LocationId)
+                    .Select(g => g.ToArray())
+                    .ToArray();
+                object bestLock = new object();
                 FloorPlan bestGlobal = null;
                 (double score, Point pos, int deg) bestGlobalHit = (-1, default, 0);
-                foreach(var group in allFloors.GroupBy(f => f.LocationId)) {
-                    var locFloors = group.ToArray();
-                    if(locFloors[0].IsLarge) {
-                        var coarse = MatchFloorNcc(mini, locFloors[0], true, null, 0, null);
-                        if(coarse.score >= 0.66) {
-                            var fine = MatchFloorNcc(mini, locFloors[0], false, coarse.pos, 85, coarse.deg);
-                            if(fine.score >= GlobalLargeMinScore) {
-                                var winner = locFloors[0];
-                                var winHit = fine;
-                                for(int i = 1; i < locFloors.Length; i++) {
-                                    var sib = MatchFloorNcc(mini, locFloors[i], false, fine.pos, 16, fine.deg, singleAngle: true);
-                                    if(sib.score > winHit.score + 0.03) { winner = locFloors[i]; winHit = sib; }
-                                }
-                                if(winHit.score > bestGlobalHit.score) { bestGlobal = winner; bestGlobalHit = winHit; }
+                Parallel.ForEach(groups, grp => {
+                    var filtered = grp[0].IsLarge
+                        ? grp
+                        : grp.Where(f => f != currentFloor && !(lastOutdoor.HasValue && f.Near(lastOutdoor.Value, 190))).ToArray();
+                    if(filtered.Length == 0) return;
+                    var hit = MatchLocationGroup(cleanIndoor, filtered, null, GlobalBuildingMinScore, GlobalLargeMinScore);
+                    if(hit.floor != null) {
+                        lock(bestLock) {
+                            if(hit.score > bestGlobalHit.score) {
+                                bestGlobal = hit.floor;
+                                bestGlobalHit = (hit.score, hit.pos, hit.deg);
                             }
                         }
-                        continue;
                     }
-                    foreach(var floor in locFloors) {
-                        if(floor == currentFloor || (lastOutdoor.HasValue && floor.Near(lastOutdoor.Value, 140))) continue;
-                        var hit = MatchFloorNcc(mini, floor, false, null, 0, null);
-                        if(hit.score >= GlobalBuildingMinScore && hit.score > bestGlobalHit.score) {
-                            bestGlobal = floor;
-                            bestGlobalHit = hit;
-                        }
-                    }
-                    // High-confidence building match after checking all its sibling floors: skip remaining buildings.
-                    if(bestGlobal != null && bestGlobal.LocationId == locFloors[0].LocationId && bestGlobalHit.score >= 0.87)
-                        break;
-                }
+                });
                 if(bestGlobal != null) {
                     nextGlobal = 0;
                     nextGlobalIndoor = 0;
@@ -861,9 +1124,9 @@ static class Locator {
                     lastFloorDeg = bestGlobalHit.deg;
                     return new LiveResult(new Point2d(bestGlobalHit.pos.X, bestGlobalHit.pos.Y), bestGlobal.Id, NormalizeDeg(-bestGlobalHit.deg), true);
                 }
-                nextGlobalIndoor = clock.ElapsedMilliseconds + 500;
+                nextGlobalIndoor = clock.ElapsedMilliseconds + 450;
             }
-            nextGlobal = clock.ElapsedMilliseconds + 220;
+            nextGlobal = clock.ElapsedMilliseconds + 200;
         }
         return default;
     }
@@ -917,8 +1180,6 @@ static class Locator {
             strong = count >= 16 && inlierRatio >= 0.65 && Math.Abs(scale - MiniScale) < 0.06;
             return center;
         }
-        // Continuous local tracking rescue: when quest/HUD icons briefly occlude half the minimap
-        // on an already-tracked street, accept 7-8 exact-scale inliers close to lastOutdoor.
         if(isLocal && count >= 7 && inlierRatio >= 0.58 && Math.Abs(scale - MiniScale) < 0.05 && lastOutdoor.HasValue) {
             double dx = center.X - lastOutdoor.Value.X;
             double dy = center.Y - lastOutdoor.Value.Y;

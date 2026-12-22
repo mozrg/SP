@@ -225,6 +225,7 @@ export function MapView({
   const playerRef = useRef<L.LatLng | null>(null);
   const everLocatedRef = useRef(false);
   const prevAutoFloorRef = useRef<string | null>(null);
+  const trackingPanRef = useRef(false);
   const follow = useCallback((enabled: boolean) => {
     followRef.current = enabled;
     if (overlay && mapRef.current) mapRef.current.options.scrollWheelZoom = enabled ? 'center' : true;
@@ -270,6 +271,11 @@ export function MapView({
     const floor = (floorId ? loc.floors.find((f) => f.id === floorId) : null) ?? defaultFloorFor(loc);
     autoFloorRef.current = false;
     setActiveFloorId(floor.id);
+    if (overlay) {
+      (window as Window & { chrome?: { webview?: { postMessage(v: string): void } } }).chrome?.webview?.postMessage(
+        'ui:floor:' + floor.id,
+      );
+    }
     setLocationsOpen(false);
     setSelectedIndoor(null);
     const map = mapRef.current;
@@ -289,6 +295,11 @@ export function MapView({
   const closeFloorView = useCallback((zoomBack = false) => {
     autoFloorRef.current = false;
     setActiveFloorId(null);
+    if (overlay) {
+      (window as Window & { chrome?: { webview?: { postMessage(v: string): void } } }).chrome?.webview?.postMessage(
+        'ui:floor:',
+      );
+    }
     setSelectedIndoor(null);
     const map = mapRef.current;
     if (zoomBack && map && map.getZoom() > 2.25) {
@@ -632,13 +643,24 @@ export function MapView({
       }
     };
 
+    const panSilent = (center: L.LatLng, zoom?: number) => {
+      trackingPanRef.current = true;
+      try {
+        map.setView(center, zoom ?? map.getZoom(), { animate: false });
+      } finally {
+        trackingPanRef.current = false;
+      }
+    };
+
     const stepPlayer = (ts: number) => {
       rafId = 0;
       if (disposed || !targetLatLng) return;
-      const dt = lastTick ? Math.min(80, Math.max(8, ts - lastTick)) : 16;
+      const dt = lastTick ? Math.min(60, Math.max(8, ts - lastTick)) : 16;
       lastTick = ts;
       const reduced = prefersReducedMotion();
-      const posAlpha = reduced ? 1 : 1 - Math.exp(-dt / 46);
+      // Короткая постоянная времени (20 мс) даёт мгновенный отклик без «резинового» отставания
+      // и при этом полностью сглаживает микрошаги между 40 Гц обновлениями радара.
+      const posAlpha = reduced ? 1 : 1 - Math.exp(-dt / 20);
       if (!curLatLng) {
         curLatLng = targetLatLng;
       } else {
@@ -652,25 +674,25 @@ export function MapView({
           curDeg = targetDeg;
         } else {
           const delta = ((targetDeg - curDeg + 540) % 360) - 180;
-          curDeg = (curDeg + delta * (1 - Math.exp(-dt / 52)) + 360) % 360;
+          curDeg = (curDeg + delta * (1 - Math.exp(-dt / 28)) + 360) % 360;
         }
       }
       applyPlayerPose(curLatLng, curDeg);
       if (followRef.current && selectedRef.current === null) {
-        map.setView(curLatLng, map.getZoom(), { animate: false });
+        panSilent(curLatLng);
       }
       const posDiff = Math.hypot(targetLatLng.lat - curLatLng.lat, targetLatLng.lng - curLatLng.lng);
       const degDiff = targetDeg !== null && curDeg !== null
         ? Math.abs(((targetDeg - curDeg + 540) % 360) - 180)
         : 0;
-      if (posDiff > 0.12 || degDiff > 0.5) {
+      if (posDiff > 0.08 || degDiff > 0.4) {
         rafId = window.requestAnimationFrame(stepPlayer);
       } else {
         curLatLng = targetLatLng;
         curDeg = targetDeg;
         applyPlayerPose(curLatLng, curDeg);
         if (followRef.current && selectedRef.current === null) {
-          map.setView(curLatLng, map.getZoom(), { animate: false });
+          panSilent(curLatLng);
         }
         lastTick = 0;
       }
@@ -748,13 +770,13 @@ export function MapView({
         if (followRef.current && selectedRef.current === null) {
           const currentZoom = map.getZoom();
           if (firstEver) {
-            map.setView(next, floorHit?.location.kind === 'building' ? 3.5 : 2, { animate: false });
+            panSilent(next, floorHit?.location.kind === 'building' ? 3.5 : 2);
           } else if (enteredBuilding && currentZoom < 3.25) {
-            map.setView(next, 3.5, { animate: false });
+            panSilent(next, 3.5);
           } else if (exitedBuilding && currentZoom > 3) {
-            map.setView(next, 2, { animate: false });
+            panSilent(next, 2);
           } else {
-            map.setView(next, currentZoom, { animate: false });
+            panSilent(next, currentZoom);
           }
         }
       } else if (!rafId) {
@@ -974,6 +996,7 @@ export function MapView({
       }
     };
     const handleMoveEnd = () => {
+      if (trackingPanRef.current) return;
       clampCenter();
       emitView();
     };

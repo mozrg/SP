@@ -46,60 +46,50 @@
   --danger-300: #f6aab8;
   --danger-400: #e47d93;
 
-  /* Семантические токены */
-  --bg-app: var(--night-950);
-  --bg-panel: rgba(14, 21, 34, 0.96);
-  --bg-panel-solid: #0e1522;
-  --bg-panel-deep: #090e18;
-  --bg-raised: rgba(31, 44, 67, 0.72);
-  --bg-field: rgba(7, 11, 19, 0.8);
-  --bg-hover: rgba(206, 166, 106, 0.1);
-  --bg-active: rgba(206, 166, 106, 0.16);
+  /* Семантические токены (спокойный обсидиановый сланец + латунный акцент) */
+  --bg-app: #0b1019;
+  --bg-panel: #0f1521;
+  --bg-panel-solid: #0f1521;
+  --bg-panel-deep: #0b1019;
+  --bg-raised: #172031;
+  --bg-field: #0a0f18;
+  --bg-hover: rgba(235, 226, 210, 0.06);
+  --bg-active: rgba(216, 180, 116, 0.14);
 
-  --text-primary: var(--silver-100);
-  --text-strong: var(--silver-50);
-  --text-secondary: #c7d1e1;
-  --text-muted: #98a6be;
-  --text-faint: #73829c;
+  --text-primary: #f2eadb;
+  --text-strong: #faf4e8;
+  --text-secondary: #bcc6d6;
+  --text-muted: #8b96ab;
+  --text-faint: #677389;
 
-  --border-subtle: rgba(206, 166, 106, 0.17);
-  --border-default: rgba(206, 166, 106, 0.34);
-  --border-strong: rgba(228, 194, 134, 0.56);
-  --border-gold: rgba(232, 198, 134, 0.54);
-  --border-cool: rgba(156, 172, 198, 0.2);
-  --focus-ring: #ffe4ad;
+  --border-subtle: rgba(235, 226, 210, 0.09);
+  --border-default: rgba(235, 226, 210, 0.14);
+  --border-strong: rgba(235, 226, 210, 0.24);
+  --border-gold: rgba(216, 180, 116, 0.48);
+  --border-cool: rgba(235, 226, 210, 0.12);
+  --focus-ring: #e8c688;
 
-  --shadow-panel:
-    0 24px 62px rgba(2, 5, 14, 0.72),
-    0 4px 14px rgba(2, 5, 14, 0.48),
-    0 0 0 1px rgba(206, 166, 106, 0.08);
-  --shadow-pop:
-    0 26px 64px rgba(2, 5, 14, 0.8),
-    0 3px 12px rgba(2, 5, 14, 0.52),
-    0 0 28px rgba(206, 166, 106, 0.08);
+  --shadow-panel: 0 18px 44px rgba(2, 5, 12, 0.56);
+  --shadow-pop: 0 22px 52px rgba(2, 5, 12, 0.68);
 
   --radius-xs: 4px;
-  --radius-sm: 7px;
-  --radius-md: 10px;
-  --radius-lg: 13px;
-  --radius-xl: 16px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
   --radius-pill: 999px;
 
-  /* Металлические текстуры для заголовков */
-  --metal-silver: linear-gradient(180deg, #fffdf7 0%, #f8edd8 46%, #dfc493 84%, #c6a268 100%);
-  --metal-gold: linear-gradient(180deg, #fff5dc 0%, #f3d9a6 48%, #cba36b 100%);
-
   /* Каркас */
-  --header-h: 74px;
-  --sidebar-w: 360px;
-  --sidebar-w-compact: 336px;
-  --card-w: 392px;
-  --card-w-compact: 348px;
-  --panel-gap: 14px;
-  --mobile-dock-space: 90px;
+  --header-h: 60px;
+  --sidebar-w: 336px;
+  --sidebar-w-compact: 312px;
+  --card-w: 360px;
+  --card-w-compact: 332px;
+  --panel-gap: 12px;
+  --mobile-dock-space: 84px;
 
   /* Движение */
-  --ease-out: cubic-bezier(0.22, 0.8, 0.28, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --t-fast: 150ms;
   --t-med: 250ms;
@@ -126,7 +116,7 @@
 
 @media (max-width: 899px) {
   :root {
-    --header-h: 62px;
-    --panel-gap: 10px;
+    --header-h: 56px;
+    --panel-gap: 8px;
   }
 }

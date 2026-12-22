@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
@@ -8,24 +8,22 @@ import {
   Shuffle,
   X,
 } from 'lucide-react';
+import {
+  DEFAULT_HOTKEYS,
+  eventToKeyCombo,
+  HOTKEY_META,
+  HOTKEYS_EVENT,
+  isModifierCode,
+  loadHotkeys,
+  saveHotkeys,
+  type HotkeyAction,
+  type HotkeyMap,
+} from '../lib/hotkeys';
 
 interface HelpDialogProps {
   open: boolean;
   onClose: () => void;
 }
-
-const HOTKEYS: Array<{ keys: string[]; label: string }> = [
-  { keys: ['Alt'], label: 'Оверлей: удерживать для кликов по карте в игре' },
-  { keys: ['Ctrl+Shift+M'], label: 'Оверлей: скрыть или показать окно атласа' },
-  { keys: ['Ctrl+Shift+F'], label: 'Оверлей: отметить выбранную метку найденной' },
-  { keys: ['/', 'Ctrl K'], label: 'Перейти к поиску' },
-  { keys: ['+', '−'], label: 'Приблизить или отдалить карту' },
-  { keys: ['←', '↑', '→', '↓'], label: 'Сдвинуть карту' },
-  { keys: ['0', 'Home'], label: 'Показать весь город и сбросить район' },
-  { keys: ['R'], label: 'Случайная находка' },
-  { keys: ['Esc'], label: 'Закрыть карточку, район или меню' },
-  { keys: ['?'], label: 'Открыть эту справку' },
-];
 
 const STEPS = [
   {
@@ -52,13 +50,67 @@ const STEPS = [
 
 export function HelpDialog({ open, onClose }: HelpDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [hotkeys, setHotkeys] = useState<HotkeyMap>(() => loadHotkeys());
+  const [recording, setRecording] = useState<HotkeyAction | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
+    else if (!open && dialog.open) {
+      dialog.close();
+      setRecording(null);
+    }
   }, [open]);
+
+  useEffect(() => {
+    const sync = () => setHotkeys(loadHotkeys());
+    window.addEventListener(HOTKEYS_EVENT, sync);
+    return () => window.removeEventListener(HOTKEYS_EVENT, sync);
+  }, []);
+
+  useEffect(() => {
+    if (!recording) return;
+    const meta = HOTKEY_META.find((m) => m.action === recording);
+    let pendingModifier: KeyboardEvent | null = null;
+
+    const commit = (combo: ReturnType<typeof eventToKeyCombo>) => {
+      if (!combo) return;
+      saveHotkeys({ ...loadHotkeys(), [recording]: combo });
+      setRecording(null);
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.code === 'Escape') {
+        setRecording(null);
+        return;
+      }
+      if (isModifierCode(event.code)) {
+        if (meta?.allowModifierOnly) pendingModifier = event;
+        return;
+      }
+      pendingModifier = null;
+      commit(eventToKeyCombo(event, { allowModifierOnly: meta?.allowModifierOnly }));
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (!pendingModifier || !meta?.allowModifierOnly || event.code !== pendingModifier.code) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const combo = eventToKeyCombo(pendingModifier, { allowModifierOnly: true });
+      pendingModifier = null;
+      commit(combo);
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+    };
+  }, [recording]);
 
   return (
     <dialog
@@ -90,9 +142,8 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
 
         <div className="help-dialog__scroll">
           <p className="help-dialog__lead">
-            «Атлас Сильвернии» — навигатор по городу из Silver Palace. Здесь собраны сундуки,
-            ресурсы, телепорты, головоломки, двенадцать районов и другие метки, чтобы исследовать
-            Сильвернию было проще.
+            «Атлас» — интерактивный навигатор по Сильвернии для Silver Palace. Здесь собраны
+            сундуки, ресурсы, когнито-пины, головоломки, помещения и двенадцать районов города.
           </p>
 
           <div className="help-dialog__columns">
@@ -132,20 +183,58 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
 
             <div className="help-dialog__side">
               <section aria-labelledby="help-hotkeys">
-                <h3 className="help-dialog__section-title" id="help-hotkeys">
-                  Горячие клавиши
-                </h3>
+                <div className="hotkey-head">
+                  <h3 className="help-dialog__section-title" id="help-hotkeys">
+                    Горячие клавиши
+                  </h3>
+                  <button
+                    type="button"
+                    className="sp-hotkeys__reset"
+                    onClick={() => {
+                      setRecording(null);
+                      saveHotkeys({ ...DEFAULT_HOTKEYS });
+                    }}
+                  >
+                    Сбросить
+                  </button>
+                </div>
+                <p className="sp-hotkeys__hint">
+                  Нажмите на клавишу, чтобы переназначить на любую свою клавишу или комбинацию.
+                </p>
                 <dl className="hotkey-list">
-                  {HOTKEYS.map((item) => (
-                    <div className="hotkey-row" key={item.label}>
-                      <dt>
-                        {item.keys.map((key) => (
-                          <kbd key={key}>{key}</kbd>
-                        ))}
-                      </dt>
-                      <dd>{item.label}</dd>
-                    </div>
-                  ))}
+                  {HOTKEY_META.filter((item) => !item.desktopOnly).map((item) => {
+                    const isRec = recording === item.action;
+                    return (
+                      <div className="hotkey-row" key={item.action}>
+                        <dt>
+                          <button
+                            type="button"
+                            className={`sp-hotkeys__key ${isRec ? 'is-recording' : ''}`}
+                            onClick={() => setRecording(isRec ? null : item.action)}
+                            title="Нажмите, чтобы изменить сочетание"
+                          >
+                            {isRec ? 'Нажмите…' : hotkeys[item.action].label}
+                          </button>
+                        </dt>
+                        <dd>{item.label}</dd>
+                      </div>
+                    );
+                  })}
+                  <div className="hotkey-row">
+                    <dt>
+                      <kbd>←</kbd>
+                      <kbd>↑</kbd>
+                      <kbd>→</kbd>
+                      <kbd>↓</kbd>
+                    </dt>
+                    <dd>Сдвинуть карту</dd>
+                  </div>
+                  <div className="hotkey-row">
+                    <dt>
+                      <kbd>Esc</kbd>
+                    </dt>
+                    <dd>Закрыть карточку, район или меню</dd>
+                  </div>
                 </dl>
               </section>
 

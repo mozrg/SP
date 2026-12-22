@@ -31,6 +31,7 @@ import {
   type RawPlaceRow,
 } from './lib/atlas';
 import { copyTextToClipboard, useMediaQuery } from './lib/hooks';
+import { HOTKEYS_EVENT, loadHotkeys, matchesCombo, type HotkeyMap } from './lib/hotkeys';
 import { assetUrl, MOBILE_BREAKPOINT } from './lib/map';
 import { loadSnapshot, saveSnapshot, type PersistedSnapshot } from './lib/storage';
 import { DetailCard } from './components/DetailCard';
@@ -158,6 +159,7 @@ export default function App() {
 
   const [helpOpen, setHelpOpen] = useState(false);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const [hotkeys, setHotkeys] = useState<HotkeyMap>(() => loadHotkeys());
   const [toast, setToast] = useState<ToastState | null>(null);
   const lastToastRef = useRef<ToastState | null>(null);
   const toastIdRef = useRef(0);
@@ -719,6 +721,12 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, [openPlace, PLACE_BY_ID]);
 
+  useEffect(() => {
+    const sync = () => setHotkeys(loadHotkeys());
+    window.addEventListener(HOTKEYS_EVENT, sync);
+    return () => window.removeEventListener(HOTKEYS_EVENT, sync);
+  }, []);
+
   // ── Горячие клавиши ───────────────────────────────────────────────────────
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -740,8 +748,7 @@ export default function App() {
       const { key, code } = event;
       const modifier = event.ctrlKey || event.metaKey;
 
-      // Ctrl+K / Cmd+K работает и во время набора в поиске, чтобы не отдавать
-      // сочетание браузеру.
+      // Ctrl+K / Cmd+K всегда открывает поиск, даже если фокус в поле ввода.
       if (modifier && code === 'KeyK') {
         if (anyDialogOpen) return;
         event.preventDefault();
@@ -749,40 +756,40 @@ export default function App() {
         return;
       }
       if (isTyping || anyDialogOpen) return;
-      if (modifier || event.altKey) return;
 
-      if (code === 'Slash' && !event.shiftKey) {
+      if (matchesCombo(event, hotkeys.search)) {
         event.preventDefault();
         focusSearch();
         return;
       }
-      if (key === '?' || (code === 'Slash' && event.shiftKey)) {
+      if (matchesCombo(event, hotkeys.help)) {
         event.preventDefault();
         setHelpOpen(true);
         return;
       }
-      if (code === 'KeyR') {
+      if (matchesCombo(event, hotkeys.random)) {
         event.preventDefault();
         handleRandomPlace();
         return;
       }
-      if (key === '0' || code === 'Numpad0' || key === 'Home') {
+      if (matchesCombo(event, hotkeys.home) || (!event.ctrlKey && !event.altKey && key === 'Home')) {
         event.preventDefault();
         handleHome();
         return;
       }
-      if (key === '+' || key === '=' || code === 'NumpadAdd') {
+      if (matchesCombo(event, hotkeys.zoomIn)) {
         if (mapFocused) return;
         event.preventDefault();
         mapApiRef.current?.zoomIn();
         return;
       }
-      if (key === '-' || key === '_' || code === 'NumpadSubtract') {
+      if (matchesCombo(event, hotkeys.zoomOut)) {
         if (mapFocused) return;
         event.preventDefault();
         mapApiRef.current?.zoomOut();
         return;
       }
+      if (modifier || event.altKey) return;
       if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
         if (mapFocused) return;
         event.preventDefault();
@@ -803,32 +810,59 @@ export default function App() {
     handleCloseCard,
     handleHome,
     handleRandomPlace,
+    hotkeys,
     selectedDistrictId,
     selectedId,
   ]);
 
   // ── Мобильные панели ──────────────────────────────────────────────────────
-  const openMobilePanel = useCallback((panel: Exclude<MobilePanel, null>) => {
-    setSearchQuery('');
-    setSidebarTab(
-      panel === 'favorites'
-        ? 'favorites'
-        : panel === 'districts'
-          ? 'districts'
-          : panel === 'search'
-            ? 'search'
-            : 'categories',
-    );
-    if (panel === 'search') setSearchFocusToken((value) => value + 1);
-    setMobilePanel(panel);
-  }, []);
+  const openMobilePanel = useCallback(
+    (panel: Exclude<MobilePanel, null>) => {
+      setSearchQuery('');
+      const nextTab: SidebarTab =
+        panel === 'favorites'
+          ? 'favorites'
+          : panel === 'districts'
+            ? 'districts'
+            : panel === 'search'
+              ? 'search'
+              : 'categories';
+      // Если карта была в режиме обзора районов (без выбранного района) и пользователь
+      // нажал «Фильтры» на закрытой панели, сразу возвращаем все метки и открываем фильтры.
+      if (panel === 'filters' && mobilePanel === null && sidebarTab === 'districts' && selectedDistrictId === null) {
+        setSidebarTab('categories');
+        return;
+      }
+      setSidebarTab(nextTab);
+      if (panel === 'search') setSearchFocusToken((value) => value + 1);
+      setMobilePanel(panel);
+    },
+    [mobilePanel, selectedDistrictId, sidebarTab],
+  );
 
   const handleCloseMobilePanel = useCallback(() => {
     setMobilePanel(null);
-  }, []);
+    setSidebarTab((current) =>
+      current === 'search' || current === 'favorites'
+        ? selectedDistrictId
+          ? 'districts'
+          : 'categories'
+        : current,
+    );
+  }, [selectedDistrictId]);
 
   const handleTabChange = useCallback((tab: SidebarTab) => {
     setSidebarTab(tab);
+    setMobilePanel((current) => {
+      if (current === null) return null;
+      return tab === 'districts'
+        ? 'districts'
+        : tab === 'search'
+          ? 'search'
+          : tab === 'favorites'
+            ? 'favorites'
+            : 'filters';
+    });
   }, []);
 
   // ── Пропсы реестра (общие для десктопной панели и мобильного листа) ───────
@@ -946,6 +980,28 @@ export default function App() {
           </div>
         )}
 
+        {!selectedDistrictId && showDistricts && !selectedPlace && (
+          <div className="district-pill district-pill--browse">
+            <button
+              type="button"
+              className="district-pill__main"
+              onClick={() => openMobilePanel('districts')}
+              title="Выбрать район на карте или в списке"
+            >
+              <span className="district-pill__name">Режим районов</span>
+            </button>
+            <button
+              type="button"
+              className="district-pill__clear"
+              onClick={() => setSidebarTab('categories')}
+              aria-label="Выйти из режима районов и показать все метки"
+              title="Показать все метки"
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {selectedDistrictId && !selectedPlace && !districtCardOpen && (
           <div
             className="district-pill"
@@ -1006,6 +1062,10 @@ export default function App() {
         {!isDesktop && (
           <MobileDock
             panel={mobilePanel}
+            activeTab={sidebarTab}
+            showDistricts={showDistricts}
+            activeCategoriesCount={activeCategories.size}
+            selectedDistrictColor={selectedDistrictId ? DISTRICT_BY_ID[selectedDistrictId].color : null}
             onOpenPanel={openMobilePanel}
             onClosePanel={handleCloseMobilePanel}
             sidebar={sidebarProps}
@@ -1087,10 +1147,10 @@ function LoadingCurtain({ leaving }: { leaving: boolean }) {
         aria-hidden="true"
       />
       <div className="loading-curtain__inner">
-        <SilverPalaceCrest size={92} className="loading-curtain__emblem" />
-        <p className="loading-curtain__game">Silver Palace</p>
-        <p className="loading-curtain__title">Атлас Сильвернии</p>
-        <p className="loading-curtain__text">Разворачиваем карту города…</p>
+        <SilverPalaceCrest size={76} className="loading-curtain__emblem" />
+        <p className="loading-curtain__title">Атлас</p>
+        <p className="loading-curtain__game">Сильверния</p>
+        <p className="loading-curtain__text">Загружаем карту города…</p>
         <span className="loading-curtain__bar" aria-hidden="true" />
       </div>
     </div>

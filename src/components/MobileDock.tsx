@@ -1,11 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { Bookmark, Map as MapIcon, Search, SlidersHorizontal } from 'lucide-react';
-import { SidebarContent, type SidebarContentProps } from './Sidebar';
+import { SidebarContent, type SidebarContentProps, type SidebarTab } from './Sidebar';
 
 export type MobilePanel = 'filters' | 'districts' | 'search' | 'favorites' | null;
 
 interface MobileDockProps {
   panel: MobilePanel;
+  activeTab: SidebarTab;
+  showDistricts: boolean;
+  activeCategoriesCount: number;
+  selectedDistrictColor: string | null;
   onOpenPanel: (panel: Exclude<MobilePanel, null>) => void;
   onClosePanel: () => void;
   sidebar: SidebarContentProps;
@@ -13,9 +17,20 @@ interface MobileDockProps {
   districtSelected: boolean;
 }
 
-/** Нижняя панель инструментов и выдвижной лист реестра для узких экранов. */
+function tabToDock(tab: SidebarTab): Exclude<MobilePanel, null> {
+  if (tab === 'districts') return 'districts';
+  if (tab === 'search') return 'search';
+  if (tab === 'favorites') return 'favorites';
+  return 'filters';
+}
+
+/** Нижняя панель инструментов и выдвижной лист реестра — единый вид и связанное состояние. */
 export function MobileDock({
   panel,
+  activeTab,
+  showDistricts,
+  activeCategoriesCount,
+  selectedDistrictColor,
   onOpenPanel,
   onClosePanel,
   sidebar,
@@ -32,8 +47,15 @@ export function MobileDock({
     else if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  // Активная кнопка нижней панели всегда совпадает с активным режимом карты и вкладкой листа.
+  const currentDock: Exclude<MobilePanel, null> = open
+    ? tabToDock(activeTab)
+    : showDistricts
+      ? 'districts'
+      : 'filters';
+
   const togglePanel = (next: Exclude<MobilePanel, null>) => {
-    if (panel === next) onClosePanel();
+    if (open && currentDock === next) onClosePanel();
     else onOpenPanel(next);
   };
 
@@ -42,49 +64,55 @@ export function MobileDock({
       <nav className="mobile-dock" aria-label="Инструменты карты">
         <button
           type="button"
-          className={`mobile-dock__button ${panel === 'filters' ? 'is-active' : ''}`}
-          aria-pressed={panel === 'filters'}
+          className={`mobile-dock__button ${currentDock === 'filters' ? 'is-active' : ''}`}
+          aria-pressed={currentDock === 'filters'}
           onClick={() => togglePanel('filters')}
         >
-          <SlidersHorizontal size={17} aria-hidden="true" />
+          <SlidersHorizontal size={15} aria-hidden="true" />
           <span>Фильтры</span>
+          <span className="mobile-dock__pill">{activeCategoriesCount}</span>
         </button>
+
         <button
           type="button"
-          className={`mobile-dock__button ${districtSelected ? 'is-marked' : ''} ${panel === 'districts' ? 'is-active' : ''}`}
-          aria-pressed={panel === 'districts'}
+          className={`mobile-dock__button ${districtSelected ? 'is-marked' : ''} ${
+            currentDock === 'districts' ? 'is-active' : ''
+          }`}
+          aria-pressed={currentDock === 'districts'}
           onClick={() => togglePanel('districts')}
         >
-          <span className="mobile-dock__icon-wrap">
-            <MapIcon size={17} aria-hidden="true" />
-            {districtSelected && <span className="mobile-dock__dot" aria-hidden="true" />}
-          </span>
+          <MapIcon size={15} aria-hidden="true" />
           <span>Районы</span>
+          {districtSelected && (
+            <span
+              className="mobile-dock__state-dot"
+              style={{ background: selectedDistrictColor ?? '#d8b474' }}
+              aria-hidden="true"
+            />
+          )}
         </button>
+
         <button
           type="button"
-          className={`mobile-dock__button mobile-dock__button--primary ${panel === 'search' ? 'is-active' : ''}`}
-          aria-pressed={panel === 'search'}
+          className={`mobile-dock__button ${currentDock === 'search' ? 'is-active' : ''}`}
+          aria-pressed={currentDock === 'search'}
           onClick={() => togglePanel('search')}
         >
-          <Search size={17} aria-hidden="true" />
+          <Search size={15} aria-hidden="true" />
           <span>Поиск</span>
         </button>
+
         <button
           type="button"
-          className={`mobile-dock__button ${panel === 'favorites' ? 'is-active' : ''}`}
-          aria-pressed={panel === 'favorites'}
+          className={`mobile-dock__button ${currentDock === 'favorites' ? 'is-active' : ''}`}
+          aria-pressed={currentDock === 'favorites'}
           onClick={() => togglePanel('favorites')}
         >
-          <span className="mobile-dock__icon-wrap">
-            <Bookmark size={17} aria-hidden="true" />
-            {favoritesCount > 0 && (
-              <span className="mobile-dock__badge" aria-hidden="true">
-                {favoritesCount > 99 ? '99+' : favoritesCount}
-              </span>
-            )}
-          </span>
+          <Bookmark size={15} aria-hidden="true" />
           <span>Избранное</span>
+          {favoritesCount > 0 && (
+            <span className="mobile-dock__pill">{favoritesCount > 99 ? '99+' : favoritesCount}</span>
+          )}
         </button>
       </nav>
 

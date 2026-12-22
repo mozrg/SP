@@ -49,7 +49,20 @@ class Overlay : Form {
     }
 
     readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill };
-    readonly Timer timer = new Timer { Interval = 16 };
+    readonly Timer timer = new Timer { Interval = 20 };
+    readonly object trackStateLock = new object();
+    volatile bool trackRunning = true;
+    volatile bool trackActive;
+    Rectangle trackMiniRect;
+    IntPtr trackGameWindow;
+    int trackGeneration;
+    System.Threading.Thread trackThread;
+
+    volatile int interactMods, interactVk = (int)Keys.Menu;
+    int toggleMods = 0x06, toggleVk = (int)Keys.M;
+    int markMods = 0x06, markVk = (int)Keys.F;
+    string toggleLabel = "Ctrl + Shift + M";
+
     bool automatic = true, ready;
     string status = "Ожидание игры";
     string Status {
@@ -73,7 +86,59 @@ class Overlay : Form {
         if(!IsDisposed) Send("update",state);
     }
 
+    void RegisterCustomHotkeys() {
+        for(int i = 1; i <= 2; i++) UnregisterHotKey(Handle, i);
+        if(toggleVk > 0 && !RegisterHotKey(Handle, 1, 0x4000u | (uint)toggleMods, (Keys)toggleVk))
+            Report("Сочетание " + toggleLabel + " занято");
+        if(markVk > 0 && !RegisterHotKey(Handle, 2, 0x4000u | (uint)markMods, (Keys)markVk))
+            Report("Сочетание отметки занято");
+        Text = "Атлас · " + toggleLabel + " — скрыть или показать";
+    }
+
+    void ApplyHotkeys(string spec) {
+        try {
+            var groups = spec.Split('|');
+            if(groups.Length < 3) return;
+            var p0 = groups[0].Split(':');
+            var p1 = groups[1].Split(':');
+            var p2 = groups[2].Split(':');
+            if(p0.Length >= 2) {
+                interactMods = int.Parse(p0[0]);
+                interactVk = int.Parse(p0[1]);
+            }
+            if(p1.Length >= 2) {
+                toggleMods = int.Parse(p1[0]);
+                toggleVk = int.Parse(p1[1]);
+                toggleLabel = p1.Length >= 3 ? string.Join(":", p1.Skip(2)) : "Ctrl + Shift + M";
+            }
+            if(p2.Length >= 2) {
+                markMods = int.Parse(p2[0]);
+                markVk = int.Parse(p2[1]);
+            }
+            if(!args.Contains("--test") && IsHandleCreated) RegisterCustomHotkeys();
+        } catch { }
+    }
+
+    static bool IsVkDown(int vk) {
+        if(vk == 0x12) return GetAsyncKeyState((int)Keys.Menu) < 0 || GetAsyncKeyState((int)Keys.LMenu) < 0 || GetAsyncKeyState((int)Keys.RMenu) < 0;
+        if(vk == 0x11) return GetAsyncKeyState((int)Keys.ControlKey) < 0 || GetAsyncKeyState((int)Keys.LControlKey) < 0 || GetAsyncKeyState((int)Keys.RControlKey) < 0;
+        if(vk == 0x10) return GetAsyncKeyState((int)Keys.ShiftKey) < 0 || GetAsyncKeyState((int)Keys.LShiftKey) < 0 || GetAsyncKeyState((int)Keys.RShiftKey) < 0;
+        return vk > 0 && GetAsyncKeyState(vk) < 0;
+    }
+
+    bool IsInteractDown() {
+        int vk = interactVk;
+        int mods = interactMods;
+        if(!IsVkDown(vk)) return false;
+        if((mods & 1) != 0 && !IsVkDown(0x12)) return false;
+        if((mods & 2) != 0 && !IsVkDown(0x11)) return false;
+        if((mods & 4) != 0 && !IsVkDown(0x10)) return false;
+        return true;
+    }
+
     void Command(string command) {
+        if(command.StartsWith("hotkeys:")) { ApplyHotkeys(command.Substring(8)); return; }
+        if(command.StartsWith("floor:")) { Locator.SetHintFloor(command.Substring(6)); return; }
         switch(command) {
             case "ready":
                 ready = true;
@@ -103,9 +168,12 @@ class Overlay : Form {
             case "auto":
                 automatic = !automatic;
                 generation++;
-                lastLocatedAt = 0;
-                lastFloorId = null;
-                trail.Clear();
+                trackActive = false;
+                lock(trackStateLock) {
+                    lastLocatedAt = 0;
+                    lastFloorId = null;
+                    trail.Clear();
+                }
                 rewards.Reset();
                 interaction.Reset();
                 Status = automatic ? (inGame ? "Игра подключена" : "Ожидание игры") : "Пауза";
@@ -210,7 +278,7 @@ class Overlay : Form {
     }
 
     Overlay(bool test) {
-        Text = "Сильверния · Ctrl+Shift+M — скрыть или показать";
+        Text = "Атлас · Ctrl + Shift + M — скрыть или показать";
         TopMost = true;
         Size = new Size(550,369);
         StartPosition = FormStartPosition.Manual;
@@ -222,7 +290,15 @@ class Overlay : Form {
         MaximizedBounds = screen;
         web.DefaultBackgroundColor = BackColor;
         Controls.Add(web);
-        if(!test) _ = Task.Run(() => Locator.Warmup());
+        if(!test) {
+            _ = Task.Run(() => Locator.Warmup());
+            trackThread = new System.Threading.Thread(TrackWorker) {
+                IsBackground = true,
+                Name = "AtlasRadar",
+                Priority = System.Threading.ThreadPriority.AboveNormal,
+            };
+            trackThread.Start();
+        }
         timer.Tick += (s,e) => Scan();
         Shown += async (s,e) => {
             if(!test) {
@@ -292,10 +368,7 @@ class Overlay : Form {
                     };
                     check.Start();
                 } else {
-                    int id = 0;
-                    foreach(var key in new[]{Keys.M,Keys.F})
-                        if(!RegisterHotKey(Handle,++id,0x4006,key))
-                            Report("Сочетание Ctrl+Shift+"+key+" занято");
+                    RegisterCustomHotkeys();
                 }
                 if(!test && (args.Length == 1 || args.Contains("--installed") || args.Contains("--no-elevate")))
                     _ = Updater.Check(
@@ -310,6 +383,8 @@ class Overlay : Form {
             }
         };
         FormClosed += (s,e) => {
+            trackRunning = false;
+            trackActive = false;
             timer.Dispose();
 
             for(int i=1;i<=2;i++) UnregisterHotKey(Handle,i);
@@ -366,9 +441,12 @@ class Overlay : Form {
             interaction.Reset();
             rewards.Reset();
             generation++;
-            lastLocatedAt = 0;
-            lastFloorId = null;
-            trail.Clear();
+            trackActive = false;
+            lock(trackStateLock) {
+                lastLocatedAt = 0;
+                lastFloorId = null;
+                trail.Clear();
+            }
             lastWindow = window;
             lastPid = pid;
             inGame = false;
@@ -420,9 +498,7 @@ class Overlay : Form {
             var window = GetForegroundWindow();
             bool game = IsGame(window);
             // Mouse routing must stay active while recognition is paused or loading.
-            bool alt = GetAsyncKeyState((int)Keys.Menu) < 0
-                || GetAsyncKeyState((int)Keys.LMenu) < 0
-                || GetAsyncKeyState((int)Keys.RMenu) < 0;
+            bool alt = IsInteractDown();
             // UIPI hides GetAsyncKeyState while an elevated game is foreground, so
             // unlock hit testing once the game shows the cursor over the overlay.
             bool cursor = game && gameElevated && !SelfElevated && CursorOverOverlay();
@@ -431,24 +507,31 @@ class Overlay : Form {
                 ReleaseCapture();
                 SetForegroundWindow(restore);
             }
-            if(!game || !automatic || !ready) return;
+            if(!game || !automatic || !ready) { trackActive = false; return; }
             long now = clock.ElapsedMilliseconds;
             bool pressed = GetAsyncKeyState((int)Keys.F) < 0;
             bool edge = pressed && !down;
             down = pressed;
             if(now < nextFrame && !edge) return;
-            nextFrame = now+35;
+            nextFrame = now+40;
             var bounds = GameBounds(window);
             AlignOverlay(bounds);
             var hint = Hint(bounds);
             var map = Mini(bounds);
             if(bounds.IsEmpty || !bounds.Contains(hint) ||
                (Visible && WindowState != FormWindowState.Minimized && (Bounds.IntersectsWith(hint) || Bounds.IntersectsWith(map)))) {
+                trackActive = false;
                 interaction.Reset();
                 rewards.Reset();
-                Status = "Перекрыта игра · Ctrl+Shift+M";
+                Status = "Перекрыта игра · " + toggleLabel;
                 return;
             }
+            lock(trackStateLock) {
+                trackMiniRect = map;
+                trackGameWindow = window;
+                trackGeneration = generation;
+            }
+            trackActive = true;
             if(edge) interaction.Press(now);
             using var frame = CaptureScreen(hint);
             var prompt = Prompt.Read(frame);
@@ -457,14 +540,14 @@ class Overlay : Form {
             using var crop = CaptureScreen(map);
             var mini = Encode(crop);
             lastMini = mini;
-            if(GetForegroundWindow() != window) { interaction.Reset(); rewards.Reset(); return; }
+            if(GetForegroundWindow() != window) { trackActive = false; interaction.Reset(); rewards.Reset(); return; }
             rewards.Observe(prompt,mini,now);
             var completed = interaction.Observe(prompt,mini,now);
             if(completed != null) ProcessAction(completed);
             if(now >= nextReward) {
                 nextReward = now+110;
                 var flags = DetectReward(bounds,CaptureScreen);
-                if(GetForegroundWindow() != window) { interaction.Reset(); rewards.Reset(); return; }
+                if(GetForegroundWindow() != window) { trackActive = false; interaction.Reset(); rewards.Reset(); return; }
                 var reward = rewards.Read(flags,mini,now);
                 if(reward.category != null) Notice(reward.category,reward.mini,now,reward.fallback);
             }
@@ -475,10 +558,6 @@ class Overlay : Form {
             if(prompt != null) Status = prompt == "chest" ? "Сундук рядом" :
                 prompt == "dialog" ? "Диалог рядом" : prompt == "search" ? "Тайник рядом" : "Действие рядом";
             else if(Status.EndsWith("рядом")) Status = "Игра подключена";
-            if(now >= nextPosition && pending == 0) {
-                nextPosition = now+50;
-                LocateLive(Locator.BitmapToBgr(crop));
-            }
             if(!reading && reader?.Available == true && now >= nextText) {
                 nextText = now+300;
                 CheckLoot(window,bounds,mini,now);
@@ -698,16 +777,18 @@ class Overlay : Form {
         Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2));
 
     (OpenCvSharp.Point pos,string floorId)? TrailNear(long targetTime,long maxDeltaMs) {
-        (OpenCvSharp.Point pos,string floorId)? best = null;
-        long bestDelta = maxDeltaMs + 1;
-        for(int i = trail.Count - 1; i >= 0; i--) {
-            long d = Math.Abs(trail[i].time - targetTime);
-            if(d < bestDelta) {
-                bestDelta = d;
-                best = (trail[i].pos, trail[i].floorId);
+        lock(trackStateLock) {
+            (OpenCvSharp.Point pos,string floorId)? best = null;
+            long bestDelta = maxDeltaMs + 1;
+            for(int i = trail.Count - 1; i >= 0; i--) {
+                long d = Math.Abs(trail[i].time - targetTime);
+                if(d < bestDelta) {
+                    bestDelta = d;
+                    best = (trail[i].pos, trail[i].floorId);
+                }
             }
+            return best;
         }
-        return best;
     }
 
     void SendPickup(string key,OpenCvSharp.Point pt,string floorId,long started) {
@@ -732,54 +813,98 @@ class Overlay : Form {
         web.CoreWebView2.PostWebMessageAsString(pickupMsg);
     }
 
-    async void LocateLive(OpenCvSharp.Mat miniMat) {
-        pending++;
-        int version = generation;
+    // Dedicated 40Hz radar thread: captures only the 160x160 minimap directly into a reused
+    // bitmap and runs sub-3ms fast tracking completely independent of OCR / UI thread stalls.
+    void TrackWorker() {
+        Bitmap reusedBmp = null;
         try {
-            await locator.WaitAsync();
-            Locator.LiveResult located;
-            try {
-                if(IsDisposed || generation != version) return;
-                located = await Task.Run(() => Locator.LocateMat(miniMat, tracking: true));
-            } finally {
-                locator.Release();
-            }
-            if(IsDisposed || generation != version) return;
-            if(located.Position.HasValue) {
-                var pos = located.Position.Value;
-                var p = new OpenCvSharp.Point((int)Math.Round(pos.X), (int)Math.Round(pos.Y));
-                var floorId = located.FloorId;
-                bool jump = floorId == null && lastPosition.HasValue && Distance(p, lastPosition.Value) > 150;
-                if(jump && !located.Strong && !(candidate.HasValue && Distance(p, candidate.Value) < 40)) {
-                    candidate = p;
-                    return;
+            while(trackRunning) {
+                if(!trackActive) { System.Threading.Thread.Sleep(35); continue; }
+                long tickStart = clock.ElapsedMilliseconds;
+                Rectangle rect;
+                IntPtr gameWin;
+                int version;
+                lock(trackStateLock) {
+                    rect = trackMiniRect;
+                    gameWin = trackGameWindow;
+                    version = trackGeneration;
                 }
-                lastPosition = p;
-                lastFloorId = floorId;
-                candidate = null;
-                lastLocatedAt = clock.ElapsedMilliseconds;
-                trail.Add((lastLocatedAt, p, floorId));
-                while(trail.Count > 0 && lastLocatedAt - trail[0].time > 4000) trail.RemoveAt(0);
-                if(inGame && !Status.EndsWith("рядом")) Status = "Позиция определена";
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                string xs = pos.X.ToString("F1", inv);
-                string ys = pos.Y.ToString("F1", inv);
-                string degPart = located.HeadingDeg.HasValue
-                    ? ":" + located.HeadingDeg.Value.ToString("F0", inv)
-                    : "";
-                var msg = floorId != null
-                    ? $"position:floor:{floorId}:{xs}:{ys}{degPart}"
-                    : $"position:map:{xs}:{ys}{degPart}";
-                web.CoreWebView2.PostWebMessageAsString(msg);
-            } else if(inGame && !Status.EndsWith("рядом") &&
-                      (lastLocatedAt == 0 || clock.ElapsedMilliseconds - lastLocatedAt > 1800)) {
-                Status = "Не видно мини-карту";
+                if(rect.Width < 32 || rect.Height < 32) { System.Threading.Thread.Sleep(30); continue; }
+                try {
+                    if(reusedBmp == null || reusedBmp.Width != rect.Width || reusedBmp.Height != rect.Height) {
+                        reusedBmp?.Dispose();
+                        reusedBmp = new Bitmap(rect.Width, rect.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+                    }
+                    using(var g = Graphics.FromImage(reusedBmp))
+                        g.CopyFromScreen(rect.Location, Point.Empty, rect.Size);
+                    if(GetForegroundWindow() != gameWin) { System.Threading.Thread.Sleep(25); continue; }
+                    using var mat = Locator.BitmapToBgr(reusedBmp);
+                    if(!locator.Wait(15)) { System.Threading.Thread.Sleep(10); continue; }
+                    Locator.LiveResult located;
+                    try {
+                        if(!trackRunning || !trackActive || generation != version) continue;
+                        located = Locator.LocateMat(mat, tracking: true);
+                    } finally {
+                        locator.Release();
+                    }
+                    if(!trackRunning || !trackActive || generation != version) continue;
+                    string posMsg = null;
+                    string nextStatus = null;
+                    if(located.Position.HasValue) {
+                        var pos = located.Position.Value;
+                        var p = new OpenCvSharp.Point((int)Math.Round(pos.X), (int)Math.Round(pos.Y));
+                        var floorId = located.FloorId;
+                        bool accept = true;
+                        lock(trackStateLock) {
+                            bool jump = floorId == null && lastPosition.HasValue && Distance(p, lastPosition.Value) > 150;
+                            if(jump && !located.Strong && !(candidate.HasValue && Distance(p, candidate.Value) < 40)) {
+                                candidate = p;
+                                accept = false;
+                            } else {
+                                lastPosition = p;
+                                lastFloorId = floorId;
+                                candidate = null;
+                                lastLocatedAt = clock.ElapsedMilliseconds;
+                                trail.Add((lastLocatedAt, p, floorId));
+                                while(trail.Count > 0 && lastLocatedAt - trail[0].time > 4000) trail.RemoveAt(0);
+                            }
+                        }
+                        if(accept) {
+                            var inv = System.Globalization.CultureInfo.InvariantCulture;
+                            string xs = pos.X.ToString("F1", inv);
+                            string ys = pos.Y.ToString("F1", inv);
+                            string degPart = located.HeadingDeg.HasValue
+                                ? ":" + located.HeadingDeg.Value.ToString("F0", inv)
+                                : "";
+                            posMsg = floorId != null
+                                ? $"position:floor:{floorId}:{xs}:{ys}{degPart}"
+                                : $"position:map:{xs}:{ys}{degPart}";
+                            nextStatus = "Позиция определена";
+                        }
+                    } else {
+                        long lastAt;
+                        lock(trackStateLock) lastAt = lastLocatedAt;
+                        if(lastAt == 0 || clock.ElapsedMilliseconds - lastAt > 1800)
+                            nextStatus = "Не видно мини-карту";
+                    }
+                    if((posMsg != null || nextStatus != null) && !IsDisposed && IsHandleCreated) {
+                        try {
+                            BeginInvoke(new Action(() => {
+                                if(IsDisposed || generation != version) return;
+                                if(nextStatus != null && inGame && !Status.EndsWith("рядом")) Status = nextStatus;
+                                if(posMsg != null && ready) web.CoreWebView2.PostWebMessageAsString(posMsg);
+                            }));
+                        } catch { }
+                    }
+                } catch {
+                    System.Threading.Thread.Sleep(80);
+                }
+                int elapsed = (int)(clock.ElapsedMilliseconds - tickStart);
+                int wait = 25 - elapsed;
+                if(wait > 0) System.Threading.Thread.Sleep(wait);
             }
-        } catch(Exception ex) {
-            if(!IsDisposed) Report("Ошибка мини-карты · "+ex.GetBaseException().Message);
         } finally {
-            miniMat?.Dispose();
-            pending--;
+            reusedBmp?.Dispose();
         }
     }
 
@@ -787,11 +912,19 @@ class Overlay : Form {
         long started = clock.ElapsedMilliseconds;
         // Fast path: live reward notification while we already have a fresh (<320ms) tracked pose.
         // Dispatches in <1ms without blocking on a redundant SIFT/NCC pass.
+        OpenCvSharp.Point? snapPos;
+        string snapFloor;
+        long snapAt;
+        lock(trackStateLock) {
+            snapPos = lastPosition;
+            snapFloor = lastFloorId;
+            snapAt = lastLocatedAt;
+        }
         if(key != null && after == null && ReferenceEquals(bytes, lastMini) &&
-           lastPosition.HasValue && lastLocatedAt > 0 && started - lastLocatedAt <= 320 &&
+           snapPos.HasValue && snapAt > 0 && started - snapAt <= 320 &&
            !(key == "lost-package" && missedParcel.version == generation && started < missedParcel.until)) {
             if(key == "lost-package") missedParcel = default;
-            SendPickup(key, lastPosition.Value, lastFloorId, started);
+            SendPickup(key, snapPos.Value, snapFloor, started);
             return;
         }
         if(pending >= 6) { Report("Очередь распознавания заполнена"); return; }

@@ -6,11 +6,10 @@ import {
   ExternalLink,
   FolderArchive,
   RefreshCw,
-  Sparkles,
   X,
 } from 'lucide-react';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
 
 const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
@@ -35,20 +34,33 @@ const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`
 
 const FALLBACK_RELEASES: ReleaseEntry[] = [
   {
+    tag: 'v1.5.0',
+    version: '1.5.0',
+    name: 'Атлас 1.5.0',
+    publishedAt: '2026-12-23T03:20:00Z',
+    sizeBytes: 36560000,
+    downloadUrl: FAST_LATEST_URL,
+    mirrorUrl: ghZip('v1.5.0'),
+    releaseUrl: ghTag('v1.5.0'),
+    notes: [
+      'Выделенный фоновый поток радара (~40 Гц) и мгновенное локальное слежение (<3 мс) — без задержек и рывков.',
+      'Усиленный поиск игрока в помещениях: автоматическая очистка иконок с мини-карты, кэширование шаблонов этажей и параллельный поиск.',
+      'Настройка любых горячих клавиш и комбинаций прямо во вкладке «Горячие клавиши».',
+      'Связанная нижняя панель с вкладками реестра, новый логотип и название «Атлас», чистый интерфейс без полос и переполнений.',
+    ],
+  },
+  {
     tag: 'v1.4.0',
     version: '1.4.0',
     name: 'Атлас Сильвернии 1.4.0',
-    publishedAt: '2026-12-23T02:50:00Z',
-    sizeBytes: 36550000,
-    downloadUrl: FAST_LATEST_URL,
-    mirrorUrl: ghZip('v1.4.0'),
+    publishedAt: '2026-12-22T22:52:00Z',
+    sizeBytes: 36553593,
+    downloadUrl: ghZip('v1.4.0'),
     releaseUrl: ghTag('v1.4.0'),
     notes: [
-      'Мгновенный поиск игрока при запуске (кэш SIFT на диске + предзагрузка в фоне + FLANN в 10–15 раз быстрее).',
-      'Плавное слежение 60 FPS с направленной стрелкой игрока и частотой обновления радара 20 Гц.',
-      'Исправлен поиск игрока в просторных помещениях (Склад UMI, залы, клиники, особняки).',
-      'Обновлённое всплывающее уведомление «Найдено» с игровой иконкой и названием района.',
-      'Единый дизайн сайта в стиле Silver Palace и окно загрузки всех версий приложения.',
+      'Быстрый запуск (кэш SIFT на диске + предзагрузка в фоне + FLANN в 10–15 раз быстрее).',
+      'Исправлен поиск игрока в Складе UMI и просторных залах, добавлена направленная стрелка игрока.',
+      'Обновлённое уведомление «Найдено» и окно загрузки всех версий.',
     ],
   },
   {
@@ -318,12 +330,9 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
       <div className="downloads-dialog__surface">
         <div className="downloads-dialog__head">
           <div>
-            <p className="downloads-dialog__kicker">
-              <Sparkles size={12} aria-hidden="true" />
-              Оверлей для Windows 10 / 11 x64
-            </p>
+            <p className="downloads-dialog__kicker">Оверлей для Windows 10 / 11 x64</p>
             <h2 className="downloads-dialog__title" id="downloads-dialog-title">
-              Загрузка Атласа Сильвернии
+              Загрузка Атласа
             </h2>
           </div>
           <div className="downloads-dialog__head-right">

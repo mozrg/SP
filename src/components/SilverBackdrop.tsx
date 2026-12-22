@@ -179,7 +179,7 @@ export function SilverBackdrop() {
         {STARS.map(([x, y, size, opacity], index) => (
           <path
             key={index}
-            className={index % 4 === 0 ? 'silver-backdrop__star is-twinkle' : 'silver-backdrop__star'}
+            className="silver-backdrop__star"
             d={`M${x} ${y - size} Q${x + size * 0.22} ${y - size * 0.22} ${x + size} ${y} Q${x + size * 0.22} ${y + size * 0.22} ${x} ${y + size} Q${x - size * 0.22} ${y + size * 0.22} ${x - size} ${y} Q${x - size * 0.22} ${y - size * 0.22} ${x} ${y - size}Z`}
             fill={index % 3 === 0 ? '#f4dcaa' : index % 5 === 0 ? '#89e1d8' : '#e6dfd0'}
             fillOpacity={opacity}
