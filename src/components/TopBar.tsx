@@ -3,6 +3,7 @@ import { ChevronDown, CircleHelp, Download, RotateCcw } from 'lucide-react';
 import { formatCount, formatPercent, pluralRu } from '../lib/atlas';
 import '../styles/download.css';
 import { SilverPalaceCrest } from './SilverPalaceCrest';
+import { APP_VERSION } from './DownloadsDialog';
 
 export interface GroupStat {
   id: string;
@@ -19,6 +20,7 @@ interface TopBarProps {
   activeCategoriesCount: number;
   onResetProgress: () => void;
   onOpenHelp: () => void;
+  onOpenDownloads: () => void;
   onHome: () => void;
 }
 
@@ -30,6 +32,7 @@ export function TopBar({
   activeCategoriesCount,
   onResetProgress,
   onOpenHelp,
+  onOpenDownloads,
   onHome,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -81,11 +84,17 @@ export function TopBar({
 
       <div className="topbar__actions">
         {location.hostname !== 'silvernia.invalid' && (
-          <a className="download-atlas" href="/downloads/Silvernia-Windows-x64.zip"
-            download="Silvernia-Windows-x64.zip" title="Скачать для Windows x64 · ZIP, 39 МБ"
-            aria-label="Скачать приложение для Windows x64">
-            <Download size={17} aria-hidden="true"/><span>Скачать для Windows</span>
-          </a>
+          <button
+            type="button"
+            className="download-atlas"
+            onClick={onOpenDownloads}
+            title={`Скачать Атлас Сильвернии для Windows · все версии (актуальная v${APP_VERSION})`}
+            aria-label="Открыть окно загрузки всех версий для Windows"
+          >
+            <Download size={16} aria-hidden="true" />
+            <span className="download-atlas__label">Скачать</span>
+            <span className="download-atlas__ver">v{APP_VERSION}</span>
+          </button>
         )}
         <button
           type="button"

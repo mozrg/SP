@@ -69,7 +69,7 @@ button:disabled {
 }
 
 a {
-  color: var(--lilac-300);
+  color: var(--gold-300);
   text-decoration: none;
 }
 
@@ -83,7 +83,7 @@ img {
 }
 
 ::selection {
-  background: rgba(168, 180, 255, 0.4);
+  background: rgba(206, 166, 106, 0.36);
   color: #fff;
 }
 
@@ -94,7 +94,7 @@ img {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(166, 180, 255, 0.36) transparent;
+  scrollbar-color: rgba(206, 166, 106, 0.34) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -109,12 +109,12 @@ img {
 *::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 8px;
-  background: rgba(166, 180, 255, 0.34);
+  background: rgba(206, 166, 106, 0.32);
   background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(190, 202, 255, 0.55);
+  background: rgba(232, 198, 134, 0.54);
   background-clip: padding-box;
 }
 
@@ -150,12 +150,12 @@ img {
 
 .icon-button:hover {
   border-color: var(--border-default);
-  background: rgba(170, 184, 255, 0.12);
+  background: rgba(206, 166, 106, 0.14);
   color: var(--silver-50);
 }
 
 .icon-button:active {
-  background: rgba(170, 184, 255, 0.18);
+  background: rgba(206, 166, 106, 0.22);
 }
 
 .icon-button--quiet {
@@ -242,8 +242,8 @@ img {
   min-height: 42px;
   padding: 9px 13px;
   border: 1px solid var(--border-default);
-  border-radius: 10px;
-  background: rgba(168, 182, 255, 0.075);
+  border-radius: 9px;
+  background: rgba(22, 32, 50, 0.86);
   color: var(--silver-100);
   font-size: 12.5px;
   font-weight: 600;
@@ -257,8 +257,8 @@ img {
 
 .secondary-button:hover {
   border-color: var(--border-strong);
-  background: rgba(168, 182, 255, 0.14);
-  box-shadow: 0 0 18px rgba(124, 140, 242, 0.14);
+  background: rgba(206, 166, 106, 0.15);
+  box-shadow: 0 4px 16px rgba(2, 5, 14, 0.36);
   color: var(--silver-50);
 }
 

@@ -10,7 +10,7 @@ import {
 } from './lib/pickup';
 import { FLOOR_LOOKUP, loadIndoorFound, saveIndoorFound } from './data/locations';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { PanelLeftOpen, RefreshCw, X } from 'lucide-react';
+import { Check, PanelLeftOpen, RefreshCw, X } from 'lucide-react';
 import rawPlaces from './data/places.json';
 import {
   ALL_CATEGORY_KEYS,
@@ -35,6 +35,7 @@ import { assetUrl, MOBILE_BREAKPOINT } from './lib/map';
 import { loadSnapshot, saveSnapshot, type PersistedSnapshot } from './lib/storage';
 import { DetailCard } from './components/DetailCard';
 import { DistrictCard } from './components/DistrictCard';
+import { DownloadsDialog } from './components/DownloadsDialog';
 import { HelpDialog } from './components/HelpDialog';
 import {
   MapView,
@@ -87,6 +88,17 @@ function emptyCategoryCounts(): Record<CategoryKey, number> {
     number
   >;
 }
+
+interface ToastState {
+  id: number;
+  message: string;
+  label?: string;
+  sub?: string;
+  icon?: CategoryKey;
+  kind?: 'found' | 'info';
+}
+
+type ToastInput = string | Omit<ToastState, 'id'>;
 
 const RECENT_PICKUP_WINDOW_MS = 6000;
 
@@ -145,7 +157,9 @@ export default function App() {
   const searchResults = useMemo(() => searchPlaces(CATALOG, searchQuery), [searchQuery, CATALOG]);
 
   const [helpOpen, setHelpOpen] = useState(false);
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const lastToastRef = useRef<ToastState | null>(null);
   const toastIdRef = useRef(0);
 
   const [mapReady, setMapReady] = useState(false);
@@ -179,16 +193,22 @@ export default function App() {
   );
 
   // ── Тост ──────────────────────────────────────────────────────────────────
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback((input: ToastInput) => {
     toastIdRef.current += 1;
-    setToast({ id: toastIdRef.current, message });
+    const next: ToastState =
+      typeof input === 'string'
+        ? { id: toastIdRef.current, message: input, kind: 'info' }
+        : { id: toastIdRef.current, kind: 'info', ...input };
+    lastToastRef.current = next;
+    setToast(next);
   }, []);
 
   useEffect(() => {
     if (!toast) return;
+    const duration = toast.kind === 'found' ? 3400 : 2800;
     const timer = window.setTimeout(() => {
       setToast((current) => (current?.id === toast.id ? null : current));
-    }, 3000);
+    }, duration);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -263,6 +283,8 @@ export default function App() {
         const floorId = isFloor ? parts[2] : null;
         const px = Number(isFloor ? parts[3] : x);
         const py = Number(isFloor ? parts[4] : y);
+        const rawDeg = Number(isFloor ? parts[5] : parts[4]);
+        const deg = Number.isFinite(rawDeg) ? rawDeg : null;
         const floorInfo = floorId ? FLOOR_LOOKUP[floorId] : null;
         let near: number | null = null;
         let nearIndoorId: string | null = null;
@@ -282,7 +304,7 @@ export default function App() {
           near = nearby?.id ?? null;
         }
         window.dispatchEvent(new CustomEvent('atlas-position', {
-          detail: { x: px, y: py, floorId, near, nearIndoorId },
+          detail: { x: px, y: py, deg, floorId, near, nearIndoorId },
         }));
         return;
       }
@@ -314,7 +336,13 @@ export default function App() {
             if (!indoorFound.has(indoorHit.id)) {
               recentIndoorFoundRef.current.set(indoorHit.id, now);
               setIndoorFound((previous) => new Set(previous).add(indoorHit.id));
-              showToast(`Найдено · ${indoorHit.title}`);
+              showToast({
+                kind: 'found',
+                label: 'Найдено · Подземелье',
+                message: indoorHit.title,
+                sub: floorInfo.location.name,
+                icon: indoorHit.cat,
+              });
               bridge.postMessage(`status:Найдено · ${indoorHit.title}`);
             }
             return;
@@ -348,20 +376,34 @@ export default function App() {
           ? CATALOG.find((other) => other !== place && isTwin(place, other))
           : null;
         if (twin) recentFoundRef.current.set(twin.id, now);
+        const nextFoundTotal = found.size + 1 + (twin && !found.has(twin.id) ? 1 : 0);
         setFound((previous) => {
           const next = new Set(previous).add(id);
           if (twin) next.add(twin.id);
           return next;
         });
-        showToast(`Найдено · ${place.title}`);
+        showToast({
+          kind: 'found',
+          label: 'Найдено',
+          message: place.title,
+          sub: `${DISTRICT_BY_ID[place.district].name} · ${formatCount(nextFoundTotal)} / ${formatCount(TOTAL_PLACES)}`,
+          icon: place.cat,
+        });
         bridge.postMessage(`status:Найдено · ${place.title}`);
         return;
       }
       const place = target && data === String(target.id) ? target : null;
       if (!place || found.has(place.id)) return;
       const id = place.id;
+      const nextFoundTotal = found.size + 1;
       setFound((previous) => new Set(previous).add(id));
-      showToast(`Найдено · ${place.title}`);
+      showToast({
+        kind: 'found',
+        label: 'Найдено',
+        message: place.title,
+        sub: `${DISTRICT_BY_ID[place.district].name} · ${formatCount(nextFoundTotal)} / ${formatCount(TOTAL_PLACES)}`,
+        icon: place.cat,
+      });
       bridge.postMessage(`status:Найдено · ${place.title}`);
     };
     bridge.addEventListener('message', receive);
@@ -839,6 +881,7 @@ export default function App() {
         activeCategoriesCount={activeCategories.size}
         onResetProgress={handleResetProgress}
         onOpenHelp={() => setHelpOpen(true)}
+        onOpenDownloads={() => setDownloadsOpen(true)}
         onHome={handleHome}
       />
 
@@ -973,18 +1016,58 @@ export default function App() {
       </main>
 
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      {location.hostname !== 'silvernia.invalid' && (
+        <DownloadsDialog open={downloadsOpen} onClose={() => setDownloadsOpen(false)} />
+      )}
 
 
       {!curtainGone && <LoadingCurtain leaving={mapReady} />}
 
-      <div
-        className={`toast ${toast ? 'is-visible' : ''}`}
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        {toast?.message ?? ''}
-      </div>
+      {(() => {
+        const active = toast ?? lastToastRef.current;
+        const isFoundToast = active?.kind === 'found';
+        return (
+          <div
+            className={`toast ${isFoundToast ? 'toast--found' : ''} ${toast ? 'is-visible' : ''}`}
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {isFoundToast ? (
+              <>
+                <span className="toast__badge" aria-hidden="true">
+                  {active.icon ? (
+                    <img
+                      className="toast__icon"
+                      src={assetUrl(`icons/${active.icon}.webp`)}
+                      alt=""
+                      width={26}
+                      height={26}
+                      draggable={false}
+                    />
+                  ) : null}
+                  <span className="toast__check">
+                    <Check size={10} strokeWidth={3.2} />
+                  </span>
+                </span>
+                <span className="toast__body">
+                  <span className="toast__meta">
+                    <span className="toast__label">{active.label ?? 'Найдено'}</span>
+                    {active.sub && <span className="toast__sub">{active.sub}</span>}
+                  </span>
+                  <span className="toast__title">{active.message}</span>
+                </span>
+                {toast && <span key={toast.id} className="toast__timer" aria-hidden="true" />}
+              </>
+            ) : (
+              <>
+                <span className="toast__diamond" aria-hidden="true" />
+                <span className="toast__text">{active?.message ?? ''}</span>
+              </>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

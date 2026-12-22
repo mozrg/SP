@@ -69,13 +69,13 @@ export function SilverBackdrop() {
       >
         <defs>
           <radialGradient id="atlas-halo" cx="53%" cy="50%" r="58%">
-            <stop offset="0%" stopColor="#4a5cc4" stopOpacity="0.34" />
-            <stop offset="46%" stopColor="#272f78" stopOpacity="0.2" />
-            <stop offset="100%" stopColor="#070a20" stopOpacity="0" />
+            <stop offset="0%" stopColor="#2a3e5e" stopOpacity="0.34" />
+            <stop offset="46%" stopColor="#162236" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#080d16" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="atlas-ember" cx="76%" cy="18%" r="34%">
-            <stop offset="0%" stopColor="#e9c98f" stopOpacity="0.2" />
-            <stop offset="100%" stopColor="#e9c98f" stopOpacity="0" />
+            <stop offset="0%" stopColor="#cea66a" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="#cea66a" stopOpacity="0" />
           </radialGradient>
         </defs>
 
@@ -84,28 +84,28 @@ export function SilverBackdrop() {
 
         {/* Астролябия */}
         <g className="silver-backdrop__astrolabe">
-          <circle cx={CENTER_X} cy={CENTER_Y} r="556" stroke="#a9b6ff" strokeOpacity="0.14" strokeWidth="1.2" />
+          <circle cx={CENTER_X} cy={CENTER_Y} r="556" stroke="#9eb2cc" strokeOpacity="0.13" strokeWidth="1.2" />
           <circle
             cx={CENTER_X}
             cy={CENTER_Y}
             r="540"
-            stroke="#ecd2a0"
+            stroke="#e4c287"
             strokeOpacity="0.2"
             strokeWidth="1.2"
             strokeDasharray="2 9"
           />
-          <circle cx={CENTER_X} cy={CENTER_Y} r="468" stroke="#b7c2ff" strokeOpacity="0.2" strokeWidth="1" />
-          <circle cx={CENTER_X} cy={CENTER_Y} r="374" stroke="#ecd2a0" strokeOpacity="0.16" strokeWidth="1" />
+          <circle cx={CENTER_X} cy={CENTER_Y} r="468" stroke="#a8bad2" strokeOpacity="0.18" strokeWidth="1" />
+          <circle cx={CENTER_X} cy={CENTER_Y} r="374" stroke="#e4c287" strokeOpacity="0.16" strokeWidth="1" />
           <circle
             cx={CENTER_X}
             cy={CENTER_Y}
             r="352"
-            stroke="#9eabff"
-            strokeOpacity="0.18"
+            stroke="#7fdcd1"
+            strokeOpacity="0.16"
             strokeWidth="1.4"
             strokeDasharray="1 14"
           />
-          <circle cx={CENTER_X} cy={CENTER_Y} r="262" stroke="#b7c2ff" strokeOpacity="0.12" strokeWidth="1" />
+          <circle cx={CENTER_X} cy={CENTER_Y} r="262" stroke="#a8bad2" strokeOpacity="0.12" strokeWidth="1" />
 
           {TICKS.map((tick, index) => (
             <line
@@ -114,8 +114,8 @@ export function SilverBackdrop() {
               y1={tick.y1}
               x2={tick.x2}
               y2={tick.y2}
-              stroke={tick.major ? '#ecd2a0' : '#aab6ff'}
-              strokeOpacity={tick.major ? 0.42 : 0.24}
+              stroke={tick.major ? '#e4c287' : '#96acc7'}
+              strokeOpacity={tick.major ? 0.42 : 0.22}
               strokeWidth={tick.major ? 1.4 : 0.9}
             />
           ))}
@@ -141,20 +141,20 @@ export function SilverBackdrop() {
           })}
 
           {/* Стрелки часов-астролябии */}
-          <g stroke="#d9c8ff" strokeOpacity="0.22" strokeLinecap="round">
+          <g stroke="#d9c6a0" strokeOpacity="0.2" strokeLinecap="round">
             <line x1={CENTER_X} y1={CENTER_Y} x2={CENTER_X - 150} y2={CENTER_Y - 246} strokeWidth="2" />
             <line x1={CENTER_X} y1={CENTER_Y} x2={CENTER_X + 290} y2={CENTER_Y - 120} strokeWidth="1.4" />
-            <path d={`M${CENTER_X - 160} ${CENTER_Y - 262} l22 12 -26 6Z`} fill="#ecd2a0" fillOpacity="0.25" stroke="none" />
-            <path d={`M${CENTER_X + 304} ${CENTER_Y - 126} l14 16 -20 -2Z`} fill="#c8d2ff" fillOpacity="0.25" stroke="none" />
+            <path d={`M${CENTER_X - 160} ${CENTER_Y - 262} l22 12 -26 6Z`} fill="#e6c688" fillOpacity="0.26" stroke="none" />
+            <path d={`M${CENTER_X + 304} ${CENTER_Y - 126} l14 16 -20 -2Z`} fill="#7fdcd1" fillOpacity="0.24" stroke="none" />
           </g>
-          <circle cx={CENTER_X} cy={CENTER_Y} r="14" stroke="#ecd2a0" strokeOpacity="0.32" strokeWidth="1.2" />
-          <circle cx={CENTER_X} cy={CENTER_Y} r="4" fill="#ecd2a0" fillOpacity="0.4" />
+          <circle cx={CENTER_X} cy={CENTER_Y} r="14" stroke="#e6c688" strokeOpacity="0.32" strokeWidth="1.2" />
+          <circle cx={CENTER_X} cy={CENTER_Y} r="4" fill="#e6c688" fillOpacity="0.4" />
 
           {/* Декоративные дуги-шестерни */}
           <path
             d={`M${CENTER_X - 590} ${CENTER_Y + 210} A 624 624 0 0 1 ${CENTER_X - 380} ${CENTER_Y - 494}`}
-            stroke="#9eaaff"
-            strokeOpacity="0.16"
+            stroke="#8ea6c4"
+            strokeOpacity="0.14"
             strokeWidth="18"
             strokeDasharray="3 15"
           />
@@ -168,7 +168,7 @@ export function SilverBackdrop() {
         </g>
 
         {/* Созвездия */}
-        <g stroke="#b7c4ff" strokeOpacity="0.22" strokeWidth="1">
+        <g stroke="#9db2cd" strokeOpacity="0.18" strokeWidth="1">
           <path d="M92 74 212 142 306 58 438 112" />
           <path d="M212 142 118 212" />
           <path d="M1158 66 1284 132 1392 216 1348 372 1268 512" />
@@ -181,7 +181,7 @@ export function SilverBackdrop() {
             key={index}
             className={index % 4 === 0 ? 'silver-backdrop__star is-twinkle' : 'silver-backdrop__star'}
             d={`M${x} ${y - size} Q${x + size * 0.22} ${y - size * 0.22} ${x + size} ${y} Q${x + size * 0.22} ${y + size * 0.22} ${x} ${y + size} Q${x - size * 0.22} ${y + size * 0.22} ${x - size} ${y} Q${x - size * 0.22} ${y - size * 0.22} ${x} ${y - size}Z`}
-            fill={index % 3 === 0 ? '#f4dcaa' : '#d5dcff'}
+            fill={index % 3 === 0 ? '#f4dcaa' : index % 5 === 0 ? '#89e1d8' : '#e6dfd0'}
             fillOpacity={opacity}
           />
         ))}

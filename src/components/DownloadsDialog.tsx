@@ -1,0 +1,469 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  FolderArchive,
+  RefreshCw,
+  Sparkles,
+  X,
+} from 'lucide-react';
+
+export const APP_VERSION = '1.4.0';
+
+const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
+const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
+const FAST_LATEST_URL = '/downloads/Silvernia-Windows-x64.zip';
+
+export interface ReleaseEntry {
+  tag: string;
+  version: string;
+  name: string;
+  publishedAt: string;
+  sizeBytes: number;
+  downloadUrl: string;
+  mirrorUrl?: string;
+  releaseUrl: string;
+  downloads?: number;
+  notes: string[];
+}
+
+const ghZip = (tag: string) =>
+  `https://github.com/mozrg/SP/releases/download/${tag}/Silvernia-Windows-x64.zip`;
+const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`;
+
+const FALLBACK_RELEASES: ReleaseEntry[] = [
+  {
+    tag: 'v1.4.0',
+    version: '1.4.0',
+    name: 'Атлас Сильвернии 1.4.0',
+    publishedAt: '2026-12-23T02:50:00Z',
+    sizeBytes: 36550000,
+    downloadUrl: FAST_LATEST_URL,
+    mirrorUrl: ghZip('v1.4.0'),
+    releaseUrl: ghTag('v1.4.0'),
+    notes: [
+      'Мгновенный поиск игрока при запуске (кэш SIFT на диске + предзагрузка в фоне + FLANN в 10–15 раз быстрее).',
+      'Плавное слежение 60 FPS с направленной стрелкой игрока и частотой обновления радара 20 Гц.',
+      'Исправлен поиск игрока в просторных помещениях (Склад UMI, залы, клиники, особняки).',
+      'Обновлённое всплывающее уведомление «Найдено» с игровой иконкой и названием района.',
+      'Единый дизайн сайта в стиле Silver Palace и окно загрузки всех версий приложения.',
+    ],
+  },
+  {
+    tag: 'v1.3.2',
+    version: '1.3.2',
+    name: 'Атлас Сильвернии 1.3.2',
+    publishedAt: '2026-12-22T22:12:16Z',
+    sizeBytes: 36540764,
+    downloadUrl: ghZip('v1.3.2'),
+    releaseUrl: ghTag('v1.3.2'),
+    notes: [
+      'Убрано наложение счётчика находок на кнопку горячих клавиш в шапке оверлея.',
+      'Снята лишняя тёмная обводка с иконок меток — на карте отображаются чистые игровые значки.',
+    ],
+  },
+  {
+    tag: 'v1.3.1',
+    version: '1.3.1',
+    name: 'Атлас Сильвернии 1.3.1',
+    publishedAt: '2026-12-22T22:06:47Z',
+    sizeBytes: 36540751,
+    downloadUrl: ghZip('v1.3.1'),
+    releaseUrl: ghTag('v1.3.1'),
+    notes: [
+      'Точное засчитывание зачисток заражённых областей, уличных слухов, наэлектр. ядер и боевых сундуков.',
+      'Перестроены границы всех 12 районов (99,7% точность) и добавлен режим лута по выбранному району.',
+      'Обновлены карточки меток и районов, описания мест, игровые иконки сундуков и подсказки клавиш.',
+      'Исправлен самопроизвольный сброс масштаба при отдалении карты.',
+    ],
+  },
+  {
+    tag: 'v1.3.0',
+    version: '1.3.0',
+    name: 'Атлас Сильвернии 1.3.0',
+    publishedAt: '2026-12-22T21:30:37Z',
+    sizeBytes: 36530636,
+    downloadUrl: ghZip('v1.3.0'),
+    releaseUrl: ghTag('v1.3.0'),
+    notes: [
+      'Каталог из 1 494 меток и 23 категорий с официальными игровыми иконками.',
+      'Мгновенная автоотметка без создания дублей, исправленный детект игрока в помещениях.',
+      'Обновлённый компактный интерфейс вкладок «Фильтры / Районы / Поиск / Избранное».',
+    ],
+  },
+  {
+    tag: 'v1.2.8',
+    version: '1.2.8',
+    name: 'Атлас Сильвернии 1.2.8',
+    publishedAt: '2026-12-22T17:57:20Z',
+    sizeBytes: 36455701,
+    downloadUrl: ghZip('v1.2.8'),
+    releaseUrl: ghTag('v1.2.8'),
+    notes: [
+      'Улучшена стабильность распознавания в канализациях и при боевых радарах.',
+    ],
+  },
+  {
+    tag: 'v1.2.7',
+    version: '1.2.7',
+    name: 'Атлас Сильвернии 1.2.7',
+    publishedAt: '2026-12-22T16:34:15Z',
+    sizeBytes: 36454621,
+    downloadUrl: ghZip('v1.2.7'),
+    releaseUrl: ghTag('v1.2.7'),
+    notes: [
+      'Доработано переключение поэтажных планов и трекинг в подземельях.',
+    ],
+  },
+  {
+    tag: 'v1.2.6',
+    version: '1.2.6',
+    name: 'Сильверния 1.2.6 · Поэтажные планы и канализации',
+    publishedAt: '2026-12-22T15:15:41Z',
+    sizeBytes: 36450590,
+    downloadUrl: ghZip('v1.2.6'),
+    releaseUrl: ghTag('v1.2.6'),
+    notes: [
+      'Добавлены поэтажные планы 11 зданий и 4 канализаций с автопереключением этажей.',
+    ],
+  },
+  {
+    tag: 'v1.2.5',
+    version: '1.2.5',
+    name: 'Сильверния 1.2.5 · Автообновления и права администратора',
+    publishedAt: '2026-12-22T14:04:22Z',
+    sizeBytes: 35407566,
+    downloadUrl: ghZip('v1.2.5'),
+    releaseUrl: ghTag('v1.2.5'),
+    notes: [
+      'Интерактивный прогресс проверки, загрузки и перезапуска обновлений; запуск от администратора.',
+    ],
+  },
+  {
+    tag: 'v1.2.4',
+    version: '1.2.4',
+    name: 'Сильверния 1.2.4 · Иконки меток и управление по Alt',
+    publishedAt: '2026-12-22T13:45:28Z',
+    sizeBytes: 35401852,
+    downloadUrl: ghZip('v1.2.4'),
+    releaseUrl: ghTag('v1.2.4'),
+    notes: [
+      'Уникальные иконки меток и исправленное взаимодействие с картой по удержанию Alt.',
+    ],
+  },
+  {
+    tag: 'v1.2.3',
+    version: '1.2.3',
+    name: 'Сильверния 1.2.3 · Первый выпуск на GitHub',
+    publishedAt: '2026-12-22T12:20:47Z',
+    sizeBytes: 40533356,
+    downloadUrl: ghZip('v1.2.3'),
+    releaseUrl: ghTag('v1.2.3'),
+    notes: [
+      'Первый официальный релиз десктопного оверлея Атласа Сильвернии.',
+    ],
+  },
+];
+
+let cachedReleases: ReleaseEntry[] | null = null;
+
+interface GithubReleaseApi {
+  tag_name?: string;
+  name?: string;
+  published_at?: string;
+  body?: string;
+  html_url?: string;
+  draft?: boolean;
+  prerelease?: boolean;
+  assets?: Array<{
+    name?: string;
+    size?: number;
+    download_count?: number;
+    browser_download_url?: string;
+  }>;
+}
+
+function parseNotes(body: string | undefined, fallback: string[]): string[] {
+  if (!body) return fallback;
+  const lines = body
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#') && !line.startsWith('SHA-256'))
+    .map((line) =>
+      line
+        .replace(/^[-*•]\s+/, '')
+        .replace(/\*\*(.+?)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1'),
+    )
+    .filter((line) => line.length > 3);
+  return lines.length > 0 ? lines.slice(0, 8) : fallback;
+}
+
+function compareSemverDesc(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pb[i] ?? 0) - (pa[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function formatSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return '≈ 35 МБ';
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
+}
+
+function formatDate(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function mergeReleases(apiItems: GithubReleaseApi[]): ReleaseEntry[] {
+  const byTag = new Map<string, ReleaseEntry>();
+  for (const item of FALLBACK_RELEASES) byTag.set(item.tag, item);
+
+  for (const raw of apiItems) {
+    if (!raw.tag_name || raw.draft) continue;
+    const tag = raw.tag_name;
+    const version = tag.replace(/^v/i, '');
+    const zip = raw.assets?.find((a) => a.name?.toLowerCase().endsWith('.zip'));
+    if (!zip?.browser_download_url) continue;
+    const existing = byTag.get(tag);
+    const isCurrentSiteBuild = version === APP_VERSION;
+    byTag.set(tag, {
+      tag,
+      version,
+      name: raw.name?.trim() || existing?.name || `Атлас Сильвернии ${version}`,
+      publishedAt: raw.published_at || existing?.publishedAt || '',
+      sizeBytes: zip.size || existing?.sizeBytes || 0,
+      downloadUrl: isCurrentSiteBuild ? FAST_LATEST_URL : zip.browser_download_url,
+      mirrorUrl: isCurrentSiteBuild ? zip.browser_download_url : undefined,
+      releaseUrl: raw.html_url || ghTag(tag),
+      downloads: zip.download_count,
+      notes: parseNotes(raw.body, existing?.notes ?? []),
+    });
+  }
+
+  return Array.from(byTag.values()).sort((a, b) => compareSemverDesc(a.version, b.version));
+}
+
+interface DownloadsDialogProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [releases, setReleases] = useState<ReleaseEntry[]>(() => cachedReleases ?? FALLBACK_RELEASES);
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || cachedReleases) return;
+    let cancelled = false;
+    setSyncing(true);
+    fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } })
+      .then((res) => (res.ok ? (res.json() as Promise<GithubReleaseApi[]>) : Promise.reject()))
+      .then((data) => {
+        if (cancelled || !Array.isArray(data)) return;
+        const merged = mergeReleases(data);
+        cachedReleases = merged;
+        setReleases(merged);
+      })
+      .catch(() => {
+        // Сохраняем встроенный каталог версий, если GitHub API недоступен или ограничен по лимиту.
+      })
+      .finally(() => {
+        if (!cancelled) setSyncing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const latest = releases[0];
+  const archive = releases.slice(1);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="downloads-dialog"
+      aria-labelledby="downloads-dialog-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        const dialog = dialogRef.current;
+        if (!dialog || event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const outside =
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom;
+        if (outside) onClose();
+      }}
+    >
+      <div className="downloads-dialog__surface">
+        <div className="downloads-dialog__head">
+          <div>
+            <p className="downloads-dialog__kicker">
+              <Sparkles size={12} aria-hidden="true" />
+              Оверлей для Windows 10 / 11 x64
+            </p>
+            <h2 className="downloads-dialog__title" id="downloads-dialog-title">
+              Загрузка Атласа Сильвернии
+            </h2>
+          </div>
+          <div className="downloads-dialog__head-right">
+            {syncing && (
+              <span className="downloads-dialog__sync" title="Синхронизация со списком релизов GitHub">
+                <RefreshCw size={12} className="is-spinning" aria-hidden="true" />
+                Обновляем…
+              </span>
+            )}
+            <button
+              type="button"
+              className="icon-button"
+              onClick={onClose}
+              aria-label="Закрыть окно загрузки"
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="downloads-dialog__scroll">
+          {latest && (
+            <section className="release-hero" aria-label="Последняя версия">
+              <div className="release-hero__top">
+                <div className="release-hero__badges">
+                  <span className="release-tag release-tag--latest">{latest.tag}</span>
+                  <span className="release-pill">
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                    Актуальная версия
+                  </span>
+                </div>
+                <span className="release-meta">
+                  {formatDate(latest.publishedAt)} · {formatSize(latest.sizeBytes)}
+                </span>
+              </div>
+
+              <h3 className="release-hero__name">{latest.name}</h3>
+
+              {latest.notes.length > 0 && (
+                <ul className="release-notes">
+                  {latest.notes.map((note, idx) => (
+                    <li key={idx}>{note}</li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="release-hero__actions">
+                <a
+                  className="release-cta"
+                  href={latest.downloadUrl}
+                  download={`Silvernia-${latest.tag}-Windows-x64.zip`}
+                >
+                  <Download size={17} aria-hidden="true" />
+                  <span>Скачать {latest.tag} (ZIP · {formatSize(latest.sizeBytes)})</span>
+                </a>
+                {latest.mirrorUrl && (
+                  <a
+                    className="release-mirror"
+                    href={latest.mirrorUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <FolderArchive size={15} aria-hidden="true" />
+                    <span>GitHub</span>
+                  </a>
+                )}
+              </div>
+
+              <p className="release-steps">
+                <strong>Установка:</strong> распакуйте архив в любую папку и запустите{' '}
+                <code>Silvernia.exe</code> — дальнейшие обновления приходят автоматически.
+              </p>
+            </section>
+          )}
+
+          <section className="release-archive" aria-label="Предыдущие версии">
+            <div className="release-archive__head">
+              <h3>Все версии</h3>
+              <span>{releases.length} выпусков</span>
+            </div>
+
+            <ul className="release-list" role="list">
+              {archive.map((rel) => (
+                <li key={rel.tag} className="release-row">
+                  <div className="release-row__main">
+                    <div className="release-row__info">
+                      <div className="release-row__title-line">
+                        <span className="release-tag">{rel.tag}</span>
+                        <span className="release-row__name">{rel.name}</span>
+                      </div>
+                      <span className="release-row__meta">
+                        {formatDate(rel.publishedAt)} · {formatSize(rel.sizeBytes)}
+                        {typeof rel.downloads === 'number' && rel.downloads > 0
+                          ? ` · ${rel.downloads} скач.`
+                          : ''}
+                      </span>
+                    </div>
+                    <a
+                      className="release-row__btn"
+                      href={rel.downloadUrl}
+                      download={`Silvernia-${rel.tag}-Windows-x64.zip`}
+                      title={`Скачать ${rel.tag}`}
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      <span>Скачать</span>
+                    </a>
+                  </div>
+
+                  {rel.notes.length > 0 && (
+                    <details className="release-row__details">
+                      <summary>
+                        <span>Что изменилось</span>
+                        <ChevronDown size={13} aria-hidden="true" />
+                      </summary>
+                      <ul className="release-notes release-notes--compact">
+                        {rel.notes.map((note, idx) => (
+                          <li key={idx}>{note}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+
+        <div className="downloads-dialog__foot">
+          <p>Прогресс находок и избранное сохраняются при обновлении между версиями.</p>
+          <a
+            className="text-link"
+            href={RELEASES_PAGE}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Все релизы на GitHub
+            <ExternalLink size={13} aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </dialog>
+  );
+}

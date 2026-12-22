@@ -600,22 +600,107 @@ export function MapView({
     createPane('floorMarkersPane', 635);
     map.on('dragstart', () => follow(false));
     createPane('playerPane', 645).style.pointerEvents = 'none';
-    const player = L.circleMarker([0, 0], {
-      pane: 'playerPane', interactive: false, radius: 5, weight: 2,
-      color: '#ffffff', fillColor: '#0087cd', fillOpacity: 1,
+    const player = L.marker([0, 0], {
+      pane: 'playerPane',
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({
+        className: 'sp-player',
+        html: '<span class="sp-player__pulse"></span><span class="sp-player__arrow"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.4 19.4 19.6 12 15.6 4.6 19.6Z" fill="#fff4d8" stroke="#101828" stroke-width="2" stroke-linejoin="round"/><path d="M12 4.6 17.2 17.3 12 14.4 6.8 17.3Z" fill="#7fdcd1"/></svg></span><span class="sp-player__dot"></span>',
+        iconSize: L.point(28, 28),
+        iconAnchor: L.point(14, 14),
+      }),
     });
     let positionTimeout: number | undefined;
+    let rafId = 0;
+    let curLatLng: L.LatLng | null = null;
+    let targetLatLng: L.LatLng | null = null;
+    let curDeg: number | null = null;
+    let targetDeg: number | null = null;
+    let lastTick = 0;
+
+    const applyPlayerPose = (latLng: L.LatLng, deg: number | null) => {
+      player.setLatLng(latLng);
+      const el = player.getElement();
+      if (el) {
+        const hasHeading = deg !== null;
+        el.classList.toggle('has-heading', hasHeading);
+        if (hasHeading) {
+          const arrow = el.querySelector<HTMLElement>('.sp-player__arrow');
+          if (arrow) arrow.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+        }
+      }
+    };
+
+    const stepPlayer = (ts: number) => {
+      rafId = 0;
+      if (disposed || !targetLatLng) return;
+      const dt = lastTick ? Math.min(80, Math.max(8, ts - lastTick)) : 16;
+      lastTick = ts;
+      const reduced = prefersReducedMotion();
+      const posAlpha = reduced ? 1 : 1 - Math.exp(-dt / 46);
+      if (!curLatLng) {
+        curLatLng = targetLatLng;
+      } else {
+        curLatLng = L.latLng(
+          curLatLng.lat + (targetLatLng.lat - curLatLng.lat) * posAlpha,
+          curLatLng.lng + (targetLatLng.lng - curLatLng.lng) * posAlpha,
+        );
+      }
+      if (targetDeg !== null) {
+        if (curDeg === null || reduced) {
+          curDeg = targetDeg;
+        } else {
+          const delta = ((targetDeg - curDeg + 540) % 360) - 180;
+          curDeg = (curDeg + delta * (1 - Math.exp(-dt / 52)) + 360) % 360;
+        }
+      }
+      applyPlayerPose(curLatLng, curDeg);
+      if (followRef.current && selectedRef.current === null) {
+        map.setView(curLatLng, map.getZoom(), { animate: false });
+      }
+      const posDiff = Math.hypot(targetLatLng.lat - curLatLng.lat, targetLatLng.lng - curLatLng.lng);
+      const degDiff = targetDeg !== null && curDeg !== null
+        ? Math.abs(((targetDeg - curDeg + 540) % 360) - 180)
+        : 0;
+      if (posDiff > 0.12 || degDiff > 0.5) {
+        rafId = window.requestAnimationFrame(stepPlayer);
+      } else {
+        curLatLng = targetLatLng;
+        curDeg = targetDeg;
+        applyPlayerPose(curLatLng, curDeg);
+        if (followRef.current && selectedRef.current === null) {
+          map.setView(curLatLng, map.getZoom(), { animate: false });
+        }
+        lastTick = 0;
+      }
+    };
+
+    const stopPlayerAnim = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastTick = 0;
+    };
+
     const updatePlayer = (event: Event) => {
-      const { x, y, floorId, near, nearIndoorId: nextNearIndoor } = (
+      const { x, y, deg, floorId, near, nearIndoorId: nextNearIndoor } = (
         event as CustomEvent<{
           x: number;
           y: number;
+          deg?: number | null;
           floorId?: string | null;
           near: number | null;
           nearIndoorId?: string | null;
         }>
       ).detail;
       if (!(x > 0 && x < 6144 && y > 0 && y < 4096)) {
+        stopPlayerAnim();
+        curLatLng = null;
+        targetLatLng = null;
+        curDeg = null;
+        targetDeg = null;
         player.remove();
         playerRef.current = null;
         setNearId(null);
@@ -628,7 +713,8 @@ export function MapView({
       const firstEver = !everLocatedRef.current;
       everLocatedRef.current = true;
       playerRef.current = next;
-      player.setLatLng(next).addTo(map);
+      const nextDeg = typeof deg === 'number' && Number.isFinite(deg) ? deg : null;
+
       const prevFloorId = prevAutoFloorRef.current;
       const nextFloorId = floorId && FLOOR_LOOKUP[floorId] ? floorId : null;
       prevAutoFloorRef.current = nextFloorId;
@@ -642,29 +728,47 @@ export function MapView({
           setSelectedIndoor(null);
         }
       }
-      if (followRef.current && selectedRef.current === null) {
-        const floorHit = nextFloorId ? FLOOR_LOOKUP[nextFloorId] : null;
-        const enteredBuilding = !prevFloorId && floorHit?.location.kind === 'building';
-        const exitedBuilding =
-          Boolean(prevFloorId && FLOOR_LOOKUP[prevFloorId]?.location.kind === 'building') && !nextFloorId;
-        const currentZoom = map.getZoom();
-        const distance = map.project(map.getCenter()).distanceTo(map.project(next));
-        // Уважаем масштаб, выбранный пользователем: меняем зум только один раз при первом
-        // определении позиции, при входе в здание или при выходе из него — но никогда на каждом кадре.
-        if (firstEver) {
-          map.setView(next, floorHit?.location.kind === 'building' ? 3.5 : 2, { animate: false });
-        } else if (enteredBuilding && currentZoom < 3.25) {
-          map.setView(next, 3.5, { animate: false });
-        } else if (exitedBuilding && currentZoom > 3) {
-          map.setView(next, 2, { animate: false });
-        } else if (distance > 180) {
-          map.setView(next, currentZoom, { animate: false });
-        } else if (distance > 1.3) {
-          map.panTo(next, { animate: !prefersReducedMotion(), duration: 0.12 });
+
+      const floorHit = nextFloorId ? FLOOR_LOOKUP[nextFloorId] : null;
+      const enteredBuilding = !prevFloorId && floorHit?.location.kind === 'building';
+      const exitedBuilding =
+        Boolean(prevFloorId && FLOOR_LOOKUP[prevFloorId]?.location.kind === 'building') && !nextFloorId;
+      const jumpDist = curLatLng ? Math.hypot(next.lat - curLatLng.lat, next.lng - curLatLng.lng) : Infinity;
+      const instantSnap = firstEver || enteredBuilding || exitedBuilding || jumpDist > 90 || prefersReducedMotion();
+
+      targetLatLng = next;
+      if (nextDeg !== null) targetDeg = nextDeg;
+      if (!map.hasLayer(player)) player.addTo(map);
+
+      if (instantSnap) {
+        stopPlayerAnim();
+        curLatLng = next;
+        curDeg = targetDeg;
+        applyPlayerPose(next, curDeg);
+        if (followRef.current && selectedRef.current === null) {
+          const currentZoom = map.getZoom();
+          if (firstEver) {
+            map.setView(next, floorHit?.location.kind === 'building' ? 3.5 : 2, { animate: false });
+          } else if (enteredBuilding && currentZoom < 3.25) {
+            map.setView(next, 3.5, { animate: false });
+          } else if (exitedBuilding && currentZoom > 3) {
+            map.setView(next, 2, { animate: false });
+          } else {
+            map.setView(next, currentZoom, { animate: false });
+          }
         }
+      } else if (!rafId) {
+        lastTick = 0;
+        rafId = window.requestAnimationFrame(stepPlayer);
       }
+
       window.clearTimeout(positionTimeout);
       positionTimeout = window.setTimeout(() => {
+        stopPlayerAnim();
+        curLatLng = null;
+        targetLatLng = null;
+        curDeg = null;
+        targetDeg = null;
         player.remove();
         playerRef.current = null;
         setNearId(null);
@@ -906,6 +1010,7 @@ export function MapView({
       map.off('click', handleMapClick);
       window.removeEventListener('atlas-position', updatePlayer);
       window.clearTimeout(positionTimeout);
+      stopPlayerAnim();
       map.remove();
       mapRef.current = null;
       layerRef.current = null;

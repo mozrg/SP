@@ -9,15 +9,15 @@
   width: var(--sidebar-w);
   overflow: hidden;
   overflow: clip;
-  border: 1px solid var(--border-default);
+  border: 1px solid rgba(206, 166, 106, 0.44);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
   background-image:
-    radial-gradient(ellipse 120% 42% at 18% -6%, rgba(124, 140, 242, 0.22), transparent 62%),
-    linear-gradient(180deg, rgba(226, 232, 255, 0.055) 0%, rgba(226, 232, 255, 0) 160px);
+    radial-gradient(ellipse 110% 34% at 16% -6%, rgba(206, 166, 106, 0.12), transparent 62%),
+    linear-gradient(180deg, rgba(255, 240, 206, 0.03) 0%, rgba(14, 21, 34, 0) 150px);
   box-shadow:
     var(--shadow-panel),
-    inset 0 1px 0 rgba(236, 240, 255, 0.12);
+    inset 0 1px 0 rgba(255, 240, 206, 0.12);
   animation: panel-in-left 380ms var(--ease-out) both;
 }
 
@@ -30,11 +30,9 @@
   height: 2px;
   background: linear-gradient(
     90deg,
-    rgba(243, 217, 166, 0.85) 0%,
-    rgba(198, 208, 255, 0.72) 26%,
-    rgba(243, 217, 166, 0.95) 50%,
-    rgba(198, 208, 255, 0.72) 74%,
-    rgba(243, 217, 166, 0.85) 100%
+    rgba(206, 166, 106, 0.55) 0%,
+    rgba(255, 240, 206, 0.92) 50%,
+    rgba(206, 166, 106, 0.55) 100%
   );
   pointer-events: none;
   content: '';
@@ -118,10 +116,10 @@
 .sidebar__heading-mark {
   flex: none;
   width: 3px;
-  height: 25px;
+  height: 24px;
   border-radius: 2px;
-  background: linear-gradient(180deg, var(--gold-200), var(--lilac-400) 52%, var(--lilac-600));
-  box-shadow: 0 0 12px rgba(198, 208, 255, 0.55);
+  background: linear-gradient(180deg, #fff0cc, #cea66a 58%, #7fdcd1);
+  box-shadow: 0 0 10px rgba(206, 166, 106, 0.45);
 }
 
 .sidebar__title {
@@ -161,14 +159,13 @@
 .search-field:focus-within {
   border-color: var(--border-gold);
   box-shadow:
-    inset 0 2px 6px rgba(2, 4, 18, 0.42),
-    0 0 0 3px rgba(243, 217, 166, 0.13),
-    0 0 22px rgba(137, 151, 244, 0.18);
+    inset 0 2px 6px rgba(2, 5, 14, 0.46),
+    0 0 0 3px rgba(206, 166, 106, 0.16);
 }
 
 .search-field__icon {
   flex: none;
-  color: var(--lilac-300);
+  color: var(--gold-400);
   transition: color var(--t-fast) ease;
 }
 
@@ -284,13 +281,12 @@
 }
 
 .sidebar-tab[aria-selected='true'] {
-  border-color: rgba(206, 216, 255, 0.44);
-  background: linear-gradient(180deg, rgba(105, 123, 232, 0.55) 0%, rgba(64, 82, 186, 0.48) 100%);
+  border-color: rgba(232, 198, 134, 0.56);
+  background: linear-gradient(180deg, rgba(206, 166, 106, 0.25) 0%, rgba(164, 126, 72, 0.13) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(244, 246, 255, 0.24),
-    0 4px 14px rgba(4, 7, 28, 0.36),
-    0 0 20px rgba(124, 140, 242, 0.22);
-  color: #fff;
+    inset 0 1px 0 rgba(255, 240, 206, 0.2),
+    0 4px 12px rgba(2, 5, 14, 0.36);
+  color: #fff3da;
 }
 
 .tab-badge {
@@ -302,7 +298,7 @@
   height: 19px;
   padding: 0 5px;
   border-radius: 6px;
-  background: rgba(168, 182, 255, 0.14);
+  background: rgba(206, 166, 106, 0.14);
   color: var(--silver-200);
   font-size: 10px;
   font-weight: 700;
@@ -867,7 +863,7 @@
 
 .load-more:hover {
   border-color: var(--border-gold);
-  background: rgba(168, 182, 255, 0.075);
+  background: rgba(206, 166, 106, 0.12);
   color: var(--gold-200);
 }
 
@@ -1096,7 +1092,7 @@
   min-height: 44px;
   padding: 9px 16px;
   border-top: 1px solid var(--border-subtle);
-  background: rgba(4, 7, 24, 0.55);
+  background: rgba(8, 13, 22, 0.88);
 }
 
 .sidebar__foot-dot {
@@ -1104,8 +1100,8 @@
   width: 7px;
   height: 7px;
   border-radius: 2px;
-  background: linear-gradient(135deg, var(--gold-200), var(--lilac-300));
-  box-shadow: 0 0 10px rgba(243, 217, 166, 0.65);
+  background: linear-gradient(135deg, #ffeec4, #7fdcd1);
+  box-shadow: 0 0 8px rgba(127, 220, 209, 0.55);
   transform: rotate(45deg);
 }
 
@@ -1143,12 +1139,12 @@
     grid-template-columns: 1fr 1fr 1.06fr 1.06fr;
     gap: 4px;
     padding: 6px;
-    border: 1px solid var(--border-default);
-    border-radius: 21px;
-    background: linear-gradient(180deg, rgba(18, 26, 72, 0.96) 0%, rgba(8, 12, 38, 0.97) 100%);
+    border: 1px solid rgba(206, 166, 106, 0.46);
+    border-radius: 16px;
+    background: linear-gradient(180deg, rgba(22, 33, 52, 0.97) 0%, rgba(12, 18, 30, 0.98) 100%);
     box-shadow:
       var(--shadow-pop),
-      inset 0 1px 0 rgba(232, 237, 255, 0.14);
+      inset 0 1px 0 rgba(255, 240, 206, 0.14);
   }
 
   .mobile-dock__button {
@@ -1276,14 +1272,13 @@
     height: 100%;
     overflow: hidden;
     overflow: clip;
-    border: 1px solid var(--border-strong);
+    border: 1px solid rgba(206, 166, 106, 0.56);
     border-bottom: 0;
-    border-radius: 22px 22px 0 0;
-    background-color: #0a1032;
+    border-radius: 16px 16px 0 0;
+    background-color: #0e1522;
     background-image:
-      radial-gradient(ellipse 90% 34% at 20% -4%, rgba(124, 140, 242, 0.28), transparent 64%),
-      linear-gradient(180deg, rgba(230, 236, 255, 0.06) 0%, rgba(230, 236, 255, 0) 150px);
-    box-shadow: inset 0 1px 0 rgba(238, 242, 255, 0.15);
+      linear-gradient(180deg, rgba(206, 166, 106, 0.08) 0%, rgba(14, 21, 34, 0) 90px);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 206, 0.15);
   }
 
   .mobile-sheet__grabber {

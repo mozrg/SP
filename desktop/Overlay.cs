@@ -49,7 +49,7 @@ class Overlay : Form {
     }
 
     readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill };
-    readonly Timer timer = new Timer { Interval = 20 };
+    readonly Timer timer = new Timer { Interval = 16 };
     bool automatic = true, ready;
     string status = "Ожидание игры";
     string Status {
@@ -217,11 +217,12 @@ class Overlay : Form {
         var screen = Screen.PrimaryScreen.WorkingArea;
         Location = new Point(screen.Right-Width-12,screen.Top+5);
         MinimumSize = new Size(480,330);
-        BackColor = Color.FromArgb(15,21,49);
+        BackColor = Color.FromArgb(16,23,34);
         FormBorderStyle = FormBorderStyle.None;
         MaximizedBounds = screen;
         web.DefaultBackgroundColor = BackColor;
         Controls.Add(web);
+        if(!test) _ = Task.Run(() => Locator.Warmup());
         timer.Tick += (s,e) => Scan();
         Shown += async (s,e) => {
             if(!test) {
@@ -436,7 +437,7 @@ class Overlay : Form {
             bool edge = pressed && !down;
             down = pressed;
             if(now < nextFrame && !edge) return;
-            nextFrame = now+50;
+            nextFrame = now+35;
             var bounds = GameBounds(window);
             AlignOverlay(bounds);
             var hint = Hint(bounds);
@@ -475,8 +476,8 @@ class Overlay : Form {
                 prompt == "dialog" ? "Диалог рядом" : prompt == "search" ? "Тайник рядом" : "Действие рядом";
             else if(Status.EndsWith("рядом")) Status = "Игра подключена";
             if(now >= nextPosition && pending == 0) {
-                nextPosition = now+110;
-                Locate(null,mini);
+                nextPosition = now+50;
+                LocateLive(Locator.BitmapToBgr(crop));
             }
             if(!reading && reader?.Available == true && now >= nextText) {
                 nextText = now+300;
@@ -684,7 +685,7 @@ class Overlay : Form {
 
     static byte[] Encode(Bitmap image) {
         using var stream = new MemoryStream();
-        image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+        image.Save(stream,System.Drawing.Imaging.ImageFormat.Bmp);
         return stream.ToArray();
     }
 
@@ -729,6 +730,57 @@ class Overlay : Form {
             ? $"pickup:{key}:{pt.X}:{pt.Y}:{floorId}"
             : $"pickup:{key}:{pt.X}:{pt.Y}";
         web.CoreWebView2.PostWebMessageAsString(pickupMsg);
+    }
+
+    async void LocateLive(OpenCvSharp.Mat miniMat) {
+        pending++;
+        int version = generation;
+        try {
+            await locator.WaitAsync();
+            Locator.LiveResult located;
+            try {
+                if(IsDisposed || generation != version) return;
+                located = await Task.Run(() => Locator.LocateMat(miniMat, tracking: true));
+            } finally {
+                locator.Release();
+            }
+            if(IsDisposed || generation != version) return;
+            if(located.Position.HasValue) {
+                var pos = located.Position.Value;
+                var p = new OpenCvSharp.Point((int)Math.Round(pos.X), (int)Math.Round(pos.Y));
+                var floorId = located.FloorId;
+                bool jump = floorId == null && lastPosition.HasValue && Distance(p, lastPosition.Value) > 150;
+                if(jump && !located.Strong && !(candidate.HasValue && Distance(p, candidate.Value) < 40)) {
+                    candidate = p;
+                    return;
+                }
+                lastPosition = p;
+                lastFloorId = floorId;
+                candidate = null;
+                lastLocatedAt = clock.ElapsedMilliseconds;
+                trail.Add((lastLocatedAt, p, floorId));
+                while(trail.Count > 0 && lastLocatedAt - trail[0].time > 4000) trail.RemoveAt(0);
+                if(inGame && !Status.EndsWith("рядом")) Status = "Позиция определена";
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                string xs = pos.X.ToString("F1", inv);
+                string ys = pos.Y.ToString("F1", inv);
+                string degPart = located.HeadingDeg.HasValue
+                    ? ":" + located.HeadingDeg.Value.ToString("F0", inv)
+                    : "";
+                var msg = floorId != null
+                    ? $"position:floor:{floorId}:{xs}:{ys}{degPart}"
+                    : $"position:map:{xs}:{ys}{degPart}";
+                web.CoreWebView2.PostWebMessageAsString(msg);
+            } else if(inGame && !Status.EndsWith("рядом") &&
+                      (lastLocatedAt == 0 || clock.ElapsedMilliseconds - lastLocatedAt > 1800)) {
+                Status = "Не видно мини-карту";
+            }
+        } catch(Exception ex) {
+            if(!IsDisposed) Report("Ошибка мини-карты · "+ex.GetBaseException().Message);
+        } finally {
+            miniMat?.Dispose();
+            pending--;
+        }
     }
 
     async void Locate(string key,byte[] bytes,byte[] after = null,byte[] fallback = null) {
