@@ -809,6 +809,10 @@
   white-space: nowrap;
 }
 
+.game-dialog.game-dialog--keys {
+  width: min(468px, 95vw);
+}
+
 .sp-hotkeys {
   display: flex;
   flex-direction: column;
@@ -829,17 +833,55 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 7px 0;
+  gap: 8px;
+  padding: 6px 0;
   border-top: 1px solid rgba(235, 226, 210, 0.1);
   color: #dfd7c7;
   font-size: 12px;
   line-height: 1.35;
 }
 
-.sp-hotkeys__row span {
+.sp-hotkeys__row > span {
   flex: 1;
   min-width: 0;
+}
+
+.sp-hotkeys__controls {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.game-dialog .sp-hotkeys__noalt,
+.sp-hotkeys__noalt {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid rgba(235, 226, 210, 0.15);
+  border-radius: 5px;
+  background: #101826;
+  color: #8b98b0;
+  font: 500 10.5px/1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.game-dialog .sp-hotkeys__noalt:hover,
+.sp-hotkeys__noalt:hover {
+  border-color: rgba(235, 226, 210, 0.3);
+  color: #dfe6f2;
+}
+
+.game-dialog .sp-hotkeys__noalt.is-on,
+.sp-hotkeys__noalt.is-on {
+  border-color: rgba(127, 220, 209, 0.52);
+  background: rgba(127, 220, 209, 0.14);
+  color: #9df0e6;
 }
 
 .game-dialog .sp-hotkeys__key,

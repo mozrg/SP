@@ -58,8 +58,8 @@ static class Locator {
     const int LocalPrefetchDist = 155;
     const uint SiftCacheMagic = 0x53504631; // "SPF1"
 
-    static Mat indoorInnerMask, indoorBezelMask, indoorRimMask, indoorOuterMask, iconDilateKernel;
-    static double indoorInnerArea, indoorBezelArea;
+    static Mat indoorInnerMask, indoorSanitizeMask, indoorBezelMask, indoorRimMask, indoorOuterMask, iconDilateKernel;
+    static double indoorInnerArea, indoorSanitizeArea, indoorBezelArea;
 
     // Fast outdoor frame-to-frame tracker ring mask (half mini-res: 80x80 mini -> 69x69 ring).
     static Mat fastRingU8, fastRingF32;
@@ -81,9 +81,14 @@ static class Locator {
     static void EnsureGateMasks() {
         if(indoorInnerMask != null) return;
         indoorInnerMask = new Mat(160, 160, MatType.CV_8UC1, Scalar.Black);
-        Cv2.Circle(indoorInnerMask, new Point(80, 80), 68, Scalar.White, -1);
+        Cv2.Circle(indoorInnerMask, new Point(80, 80), 72, Scalar.White, -1);
         Cv2.Circle(indoorInnerMask, new Point(80, 80), 16, Scalar.Black, -1);
         indoorInnerArea = Math.Max(1.0, Cv2.CountNonZero(indoorInnerMask));
+
+        indoorSanitizeMask = new Mat(160, 160, MatType.CV_8UC1, Scalar.Black);
+        Cv2.Circle(indoorSanitizeMask, new Point(80, 80), 75, Scalar.White, -1);
+        Cv2.Circle(indoorSanitizeMask, new Point(80, 80), 16, Scalar.Black, -1);
+        indoorSanitizeArea = Math.Max(1.0, Cv2.CountNonZero(indoorSanitizeMask));
 
         iconDilateKernel = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(5, 5));
 
@@ -114,7 +119,8 @@ static class Locator {
         EnsureGateMasks();
         chromaOut = null;
         Cv2.MeanStdDev(miniGray, out _, out var stdScalar, indoorInnerMask);
-        if(stdScalar.Val0 < 4.2) return false;
+        double innerStd = stdScalar.Val0;
+        if(innerStd < 2.6) return false;
 
         using var brightBezel = new Mat();
         Cv2.Compare(miniGray, 110.0, brightBezel, CmpTypes.GT);
@@ -125,7 +131,9 @@ static class Locator {
         double bezelMean = Cv2.Mean(miniGray, indoorBezelMask).Val0;
         double rimMean = Cv2.Mean(miniGray, indoorRimMask).Val0;
         double outerMean = Cv2.Mean(miniGray, indoorOuterMask).Val0;
-        if(bezelMean - rimMean < 10.0 && bezelMean - outerMean < 12.0) return false;
+        double dRim = bezelMean - rimMean;
+        double dOut = bezelMean - outerMean;
+        if(dRim < 10.0 && dOut < 12.0) return false;
 
         var ch = Cv2.Split(miniBgr);
         try {
@@ -142,7 +150,8 @@ static class Locator {
             Cv2.Subtract(maxAll, minAll, chroma);
             Cv2.Compare(chroma, 18.0, lowChroma, CmpTypes.LE);
             Cv2.BitwiseAnd(lowChroma, indoorInnerMask, lowChroma);
-            bool ok = Cv2.CountNonZero(lowChroma) / indoorInnerArea >= 0.58;
+            double lowChromaRatio = Cv2.CountNonZero(lowChroma) / indoorInnerArea;
+            bool ok = lowChromaRatio >= 0.58 && (innerStd >= 4.2 || (bezelBright >= 0.50 && dRim >= 22.0 && lowChromaRatio >= 0.85));
             if(ok) chromaOut = chroma;
             else chroma.Dispose();
             return ok;
@@ -152,24 +161,24 @@ static class Locator {
     }
 
     // All 24 indoor floorplans are pure monochrome grayscale (90th pct chroma <= 6).
-    // Any high-chroma pixel inside the indoor minimap is a colored HUD/quest/pin/chest/NPC icon;
-    // neutralizing those pixels to the room's median floor gray prevents icons from breaking NCC.
+    // Any high-chroma pixel inside the indoor minimap is a colored HUD/quest/pin/chest/NPC icon
+    // or the golden rim of N/E/S/W compass pips; neutralizing those pixels prevents them from breaking NCC.
     static Mat SanitizeIndoorMini(Mat miniGray, Mat chroma) {
         var clean = miniGray.Clone();
         if(chroma == null || chroma.Empty()) return clean;
         using var iconMask = new Mat();
         Cv2.Compare(chroma, 22.0, iconMask, CmpTypes.GT);
-        Cv2.BitwiseAnd(iconMask, indoorInnerMask, iconMask);
+        Cv2.BitwiseAnd(iconMask, indoorSanitizeMask, iconMask);
         int iconCount = Cv2.CountNonZero(iconMask);
-        if(iconCount <= 4 || iconCount > indoorInnerArea * 0.45) return clean;
+        if(iconCount <= 4 || iconCount > indoorSanitizeArea * 0.45) return clean;
 
         using var dilated = new Mat();
         Cv2.Dilate(iconMask, dilated, iconDilateKernel);
-        Cv2.BitwiseAnd(dilated, indoorInnerMask, dilated);
+        Cv2.BitwiseAnd(dilated, indoorSanitizeMask, dilated);
         using var keepMask = new Mat();
         Cv2.BitwiseNot(dilated, keepMask);
-        Cv2.BitwiseAnd(keepMask, indoorInnerMask, keepMask);
-        if(Cv2.CountNonZero(keepMask) < indoorInnerArea * 0.35) return clean;
+        Cv2.BitwiseAnd(keepMask, indoorSanitizeMask, keepMask);
+        if(Cv2.CountNonZero(keepMask) < indoorSanitizeArea * 0.35) return clean;
 
         double bgMean = Cv2.Mean(miniGray, keepMask).Val0;
         clean.SetTo(new Scalar(bgMean), dilated);
@@ -181,9 +190,9 @@ static class Locator {
         public readonly double Ppw, Area, MinMiniNorm, MinPatchNorm, MinSmallPatchNorm;
         public readonly Mat U8, F32;
 
-        public RingMask(double ppw) {
+        public RingMask(double ppw, double baseSize = 49.0) {
             Ppw = ppw;
-            Size = Math.Max(17, (int)Math.Round(49.0 * ppw) | 1);
+            Size = Math.Max(17, (int)Math.Round(baseSize * ppw) | 1);
             Pad = Size / 2;
             U8 = new Mat(Size, Size, MatType.CV_8UC1, Scalar.Black);
             int rOut = Math.Max(4, Pad - 1);
@@ -194,21 +203,25 @@ static class Locator {
             U8.ConvertTo(F32, MatType.CV_32FC1, 1.0 / 255.0);
             Area = Math.Max(1.0, Cv2.CountNonZero(U8));
             double sqrtArea = Math.Sqrt(Area);
-            MinMiniNorm = 3.8 * sqrtArea;
+            MinMiniNorm = (baseSize > 50.0 ? 2.8 : 3.8) * sqrtArea;
             MinPatchNorm = 6.0 * sqrtArea;
-            MinSmallPatchNorm = 3.5 * sqrtArea;
+            MinSmallPatchNorm = (baseSize > 50.0 ? 2.5 : 3.5) * sqrtArea;
         }
     }
 
     static readonly object maskLock = new object();
-    static RingMask mask1x, maskHalf;
-    static RingMask GetMask(bool half) {
+    static RingMask mask1x, maskHalf, maskWide;
+    static RingMask GetMask(bool half, bool wide = false) {
         if(half) {
             if(maskHalf != null) return maskHalf;
-            lock(maskLock) return maskHalf ??= new RingMask(0.5);
+            lock(maskLock) return maskHalf ??= new RingMask(0.5, 49.0);
+        }
+        if(wide) {
+            if(maskWide != null) return maskWide;
+            lock(maskLock) return maskWide ??= new RingMask(1.0, 55.0);
         }
         if(mask1x != null) return mask1x;
-        lock(maskLock) return mask1x ??= new RingMask(1.0);
+        lock(maskLock) return mask1x ??= new RingMask(1.0, 49.0);
     }
 
     sealed class CachedPatch {
@@ -545,11 +558,11 @@ static class Locator {
                 }
             }
             if(floors != null) {
-                var rm1 = GetMask(false);
+                var rmWide = GetMask(false, wide: true);
                 var rmHalf = GetMask(true);
                 Parallel.ForEach(floors, f => {
                     if(f.IsLarge) f.EnsureFullPatch(true, rmHalf);
-                    else f.EnsureFullPatch(false, rm1);
+                    else f.EnsureFullPatch(false, rmWide);
                 });
             }
         } catch { }
@@ -718,7 +731,8 @@ static class Locator {
         Mat mini, FloorPlan floor, bool half, Point? center, double radiusW, int? hintDeg, bool singleAngle = false) {
         var src = floor.Ensure(half);
         if(src == null || src.Empty()) return (-1, default, 0);
-        var rm = GetMask(half);
+        bool wide = !half && !floor.IsLarge;
+        var rm = GetMask(half, wide);
 
         int ix0 = 0, iy0 = 0, ix1 = src.Width, iy1 = src.Height;
         bool useFullCache = !(center.HasValue && radiusW > 0);
@@ -783,23 +797,27 @@ static class Locator {
                 if(r.score > bestScore) { bestScore = r.score; bestDeg = deg; bestLoc = r.loc; }
             }
 
+            int coarseStep = wide ? 4 : 8;
+            int fineSpan = wide ? 3 : 6;
+            int fineStep = wide ? 1 : 2;
+
             if(singleAngle && hintDeg.HasValue) {
                 TryAngle(hintDeg.Value);
             } else if(hintDeg.HasValue) {
-                for(int d = hintDeg.Value - 48; d <= hintDeg.Value + 48 && !lowContrast; d += 8) TryAngle(d);
+                for(int d = hintDeg.Value - 48; d <= hintDeg.Value + 48 && !lowContrast; d += coarseStep) TryAngle(d);
                 int mid = bestDeg;
-                for(int d = mid - 6; d <= mid + 6 && !lowContrast; d += 2) if(d != mid) TryAngle(d);
-                if(!lowContrast && bestScore < 0.84) {
-                    for(int d = 0; d < 360 && !lowContrast; d += 8) TryAngle(d);
+                for(int d = mid - fineSpan; d <= mid + fineSpan && !lowContrast; d += fineStep) if(d != mid) TryAngle(d);
+                if(!lowContrast && bestScore < (wide ? 0.80 : 0.84)) {
+                    for(int d = 0; d < 360 && !lowContrast; d += coarseStep) TryAngle(d);
                     mid = bestDeg;
-                    for(int d = mid - 6; d <= mid + 6 && !lowContrast; d += 2) if(d != mid) TryAngle(d);
+                    for(int d = mid - fineSpan; d <= mid + fineSpan && !lowContrast; d += fineStep) if(d != mid) TryAngle(d);
                 }
             } else if(half) {
                 for(int d = 0; d < 360 && !lowContrast; d += 15) TryAngle(d);
             } else {
-                for(int d = 0; d < 360 && !lowContrast; d += 8) TryAngle(d);
+                for(int d = 0; d < 360 && !lowContrast; d += coarseStep) TryAngle(d);
                 int mid = bestDeg;
-                for(int d = mid - 6; d <= mid + 6 && !lowContrast; d += 2) if(d != mid) TryAngle(d);
+                for(int d = mid - fineSpan; d <= mid + fineSpan && !lowContrast; d += fineStep) if(d != mid) TryAngle(d);
             }
 
             if(bestScore <= 0) return (-1, default, 0);

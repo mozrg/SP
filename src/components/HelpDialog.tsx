@@ -76,7 +76,12 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
 
     const commit = (combo: ReturnType<typeof eventToKeyCombo>) => {
       if (!combo) return;
-      saveHotkeys({ ...loadHotkeys(), [recording]: combo });
+      const prev = loadHotkeys();
+      const prevWithoutAlt = prev[recording].withoutAlt;
+      saveHotkeys({
+        ...prev,
+        [recording]: prevWithoutAlt !== undefined ? { ...combo, withoutAlt: prevWithoutAlt } : combo,
+      });
       setRecording(null);
     };
 

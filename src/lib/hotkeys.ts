@@ -9,6 +9,9 @@ export type HotkeyAction =
   | 'zoomOut'
   | 'help';
 
+export const MAP_HOTKEY_ACTIONS = ['search', 'random', 'home', 'zoomIn', 'zoomOut', 'help'] as const;
+export type MapHotkeyAction = (typeof MAP_HOTKEY_ACTIONS)[number];
+
 export interface KeyCombo {
   code: string;
   ctrl: boolean;
@@ -17,6 +20,8 @@ export interface KeyCombo {
   /** Windows Virtual-Key code для RegisterHotKey / GetAsyncKeyState. */
   vk: number;
   label: string;
+  /** В оверлее: разрешить срабатывание в игре без зажатой клавиши взаимодействия (Alt). */
+  withoutAlt?: boolean;
 }
 
 export type HotkeyMap = Record<HotkeyAction, KeyCombo>;
@@ -57,12 +62,12 @@ export const DEFAULT_HOTKEYS: HotkeyMap = {
   interact: { code: 'AltLeft', ctrl: false, shift: false, alt: false, vk: 0x12, label: 'Alt' },
   toggle: { code: 'KeyM', ctrl: true, shift: true, alt: false, vk: 0x4d, label: 'Ctrl + Shift + M' },
   mark: { code: 'KeyF', ctrl: true, shift: true, alt: false, vk: 0x46, label: 'Ctrl + Shift + F' },
-  search: { code: 'Slash', ctrl: false, shift: false, alt: false, vk: 0xbf, label: '/' },
-  random: { code: 'KeyR', ctrl: false, shift: false, alt: false, vk: 0x52, label: 'R' },
-  home: { code: 'Digit0', ctrl: false, shift: false, alt: false, vk: 0x30, label: '0' },
-  zoomIn: { code: 'Equal', ctrl: false, shift: false, alt: false, vk: 0xbb, label: '+' },
-  zoomOut: { code: 'Minus', ctrl: false, shift: false, alt: false, vk: 0xbd, label: '−' },
-  help: { code: 'Slash', ctrl: false, shift: true, alt: false, vk: 0xbf, label: '?' },
+  search: { code: 'Slash', ctrl: false, shift: false, alt: false, vk: 0xbf, label: '/', withoutAlt: false },
+  random: { code: 'KeyR', ctrl: false, shift: false, alt: false, vk: 0x52, label: 'R', withoutAlt: false },
+  home: { code: 'Digit0', ctrl: false, shift: false, alt: false, vk: 0x30, label: '0', withoutAlt: false },
+  zoomIn: { code: 'Equal', ctrl: false, shift: false, alt: false, vk: 0xbb, label: '+', withoutAlt: true },
+  zoomOut: { code: 'Minus', ctrl: false, shift: false, alt: false, vk: 0xbd, label: '−', withoutAlt: true },
+  help: { code: 'Slash', ctrl: false, shift: true, alt: false, vk: 0xbf, label: '?', withoutAlt: false },
 };
 
 const STORAGE_KEY = 'atlas-hotkeys:v1';
@@ -172,10 +177,18 @@ export function eventToKeyCombo(
   return { code: event.code, ctrl, shift, alt, vk, label: parts.join(' + ') };
 }
 
-export function matchesCombo(event: KeyboardEvent, combo: KeyCombo): boolean {
+export function matchesCombo(
+  event: KeyboardEvent,
+  combo: KeyCombo,
+  options?: { ignoreAlt?: boolean },
+): boolean {
   if (event.metaKey) return false;
   if (event.ctrlKey !== combo.ctrl) return false;
-  if (event.altKey !== combo.alt) return false;
+  if (options?.ignoreAlt) {
+    if (combo.alt && !event.altKey) return false;
+  } else if (event.altKey !== combo.alt) {
+    return false;
+  }
   // Для символа «+» на стандартной раскладке Shift+= тоже считается совпадением, если не задан другой модификатор.
   if (combo.code === 'Equal' && !combo.ctrl && !combo.alt && !combo.shift) {
     return event.code === 'Equal' || event.code === 'NumpadAdd';
@@ -202,6 +215,14 @@ export function serializeDesktopHotkeys(map: HotkeyMap): string {
   return `${encode(map.interact)}|${encode(map.toggle)}|${encode(map.mark)}`;
 }
 
+export function serializeMapHotkeys(map: HotkeyMap): string {
+  return MAP_HOTKEY_ACTIONS.map((action) => {
+    const c = map[action];
+    const withoutAlt = c.withoutAlt ? 1 : 0;
+    return `${action}:${comboToWinMods(c)}:${c.vk}:${withoutAlt}`;
+  }).join('|');
+}
+
 export function loadHotkeys(): HotkeyMap {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -210,6 +231,7 @@ export function loadHotkeys(): HotkeyMap {
     const out: HotkeyMap = { ...DEFAULT_HOTKEYS };
     for (const key of Object.keys(DEFAULT_HOTKEYS) as HotkeyAction[]) {
       const item = parsed[key];
+      const def = DEFAULT_HOTKEYS[key];
       if (
         item &&
         typeof item.code === 'string' &&
@@ -223,6 +245,9 @@ export function loadHotkeys(): HotkeyMap {
           alt: Boolean(item.alt),
           vk: item.vk,
           label: item.label,
+          ...(def.withoutAlt !== undefined
+            ? { withoutAlt: typeof item.withoutAlt === 'boolean' ? item.withoutAlt : def.withoutAlt }
+            : {}),
         };
       }
     }

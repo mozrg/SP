@@ -22,6 +22,7 @@ import {
   loadHotkeys,
   saveHotkeys,
   serializeDesktopHotkeys,
+  serializeMapHotkeys,
   type HotkeyAction,
   type HotkeyMap,
 } from '../lib/hotkeys';
@@ -114,7 +115,9 @@ export function DesktopBar() {
     };
     bridge?.addEventListener('message', receive);
     command('ready');
-    command('hotkeys:' + serializeDesktopHotkeys(loadHotkeys()));
+    const initialHotkeys = loadHotkeys();
+    command('hotkeys:' + serializeDesktopHotkeys(initialHotkeys));
+    command('mapkeys:' + serializeMapHotkeys(initialHotkeys));
     return () => bridge?.removeEventListener('message', receive);
   }, []);
 
@@ -123,6 +126,7 @@ export function DesktopBar() {
       const next = loadHotkeys();
       setHotkeys(next);
       command('hotkeys:' + serializeDesktopHotkeys(next));
+      command('mapkeys:' + serializeMapHotkeys(next));
     };
     window.addEventListener(HOTKEYS_EVENT, sync);
     return () => window.removeEventListener(HOTKEYS_EVENT, sync);
@@ -135,7 +139,12 @@ export function DesktopBar() {
 
     const commit = (combo: ReturnType<typeof eventToKeyCombo>) => {
       if (!combo) return;
-      const next = { ...loadHotkeys(), [recording]: combo };
+      const prev = loadHotkeys();
+      const prevWithoutAlt = prev[recording].withoutAlt;
+      const next = {
+        ...prev,
+        [recording]: prevWithoutAlt !== undefined ? { ...combo, withoutAlt: prevWithoutAlt } : combo,
+      };
       saveHotkeys(next);
       setRecording(null);
     };
@@ -265,6 +274,15 @@ export function DesktopBar() {
     return '';
   })();
 
+  const toggleWithoutAlt = (action: HotkeyAction) => {
+    const prev = loadHotkeys();
+    const cur = prev[action];
+    saveHotkeys({
+      ...prev,
+      [action]: { ...cur, withoutAlt: !cur.withoutAlt },
+    });
+  };
+
   const actions = [
     ['Горячие клавиши', Keyboard, () => setPanel('keys')],
     ['Справка', CircleHelp, () => setPanel('help')],
@@ -299,7 +317,7 @@ export function DesktopBar() {
     </div>
 
     <dialog
-      className="game-dialog"
+      className={`game-dialog ${panel === 'keys' ? 'game-dialog--keys' : ''}`}
       ref={modal}
       onClose={() => {
         setPanel(undefined);
@@ -317,22 +335,40 @@ export function DesktopBar() {
       {panel === 'log' ? history.map((line,i) => <p key={i}><time>{line.slice(0,8)}</time>{line.slice(11)}</p>) : panel === 'keys' ? (
         <div className="sp-hotkeys">
           <p className="sp-hotkeys__hint">
-            Нажмите на любую клавишу, чтобы переназначить её на свою клавишу или комбинацию.
+            Клавиши работают в игре даже когда окно Атласа не в фокусе. Включите «Без {hotkeys.interact.label}», чтобы нажимать клавишу напрямую без удержания {hotkeys.interact.label}.
           </p>
           {HOTKEY_META.map((item) => {
             const isRec = recording === item.action;
             const combo = hotkeys[item.action];
+            const noAlt = Boolean(combo.withoutAlt);
             return (
               <div className={`sp-hotkeys__row ${isRec ? 'is-recording' : ''}`} key={item.action}>
                 <span>{item.label}</span>
-                <button
-                  type="button"
-                  className={`sp-hotkeys__key ${isRec ? 'is-recording' : ''}`}
-                  onClick={() => setRecording(isRec ? null : item.action)}
-                  title="Нажмите, чтобы изменить сочетание"
-                >
-                  {isRec ? 'Нажмите клавишу…' : combo.label}
-                </button>
+                <div className="sp-hotkeys__controls">
+                  {!item.desktopOnly && (
+                    <button
+                      type="button"
+                      className={`sp-hotkeys__noalt ${noAlt ? 'is-on' : ''}`}
+                      aria-pressed={noAlt}
+                      onClick={() => toggleWithoutAlt(item.action)}
+                      title={
+                        noAlt
+                          ? `Срабатывает в игре напрямую, без удержания ${hotkeys.interact.label}`
+                          : `Срабатывает в игре с зажатой ${hotkeys.interact.label} — нажмите, чтобы разрешить без ${hotkeys.interact.label}`
+                      }
+                    >
+                      Без {hotkeys.interact.label}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`sp-hotkeys__key ${isRec ? 'is-recording' : ''}`}
+                    onClick={() => setRecording(isRec ? null : item.action)}
+                    title="Нажмите, чтобы изменить сочетание"
+                  >
+                    {isRec ? 'Нажмите…' : combo.label}
+                  </button>
+                </div>
               </div>
             );
           })}

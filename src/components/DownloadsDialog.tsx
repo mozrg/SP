@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 
 const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
@@ -34,13 +34,27 @@ const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`
 
 const FALLBACK_RELEASES: ReleaseEntry[] = [
   {
+    tag: 'v1.5.1',
+    version: '1.5.1',
+    name: 'Атлас 1.5.1',
+    publishedAt: '2026-12-23T04:05:00Z',
+    sizeBytes: 36560000,
+    downloadUrl: FAST_LATEST_URL,
+    mirrorUrl: ghZip('v1.5.1'),
+    releaseUrl: ghTag('v1.5.1'),
+    notes: [
+      'Глобальные горячие клавиши карты (+, −, 0, R, /, ?): работают во время игры даже когда окно Атласа не в фокусе.',
+      'Переключатель «Без Alt» рядом с каждой клавишей карты: позволяет приближать/отдалять карту прямо в игре без зажатия Alt (или с зажатым Alt без клика по окну).',
+      'Исправлен детект игрока в центре просторных помещений (Склад UMI и другие залы): расширенное кольцо поиска 55 px, очистка ободка компаса и шаг угла 4° с уточнением до 1°.',
+    ],
+  },
+  {
     tag: 'v1.5.0',
     version: '1.5.0',
     name: 'Атлас 1.5.0',
     publishedAt: '2026-12-23T03:20:00Z',
     sizeBytes: 36560000,
-    downloadUrl: FAST_LATEST_URL,
-    mirrorUrl: ghZip('v1.5.0'),
+    downloadUrl: ghZip('v1.5.0'),
     releaseUrl: ghTag('v1.5.0'),
     notes: [
       'Выделенный фоновый поток радара (~40 Гц) и мгновенное локальное слежение (<3 мс) — без задержек и рывков.',

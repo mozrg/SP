@@ -63,6 +63,41 @@ class Overlay : Form {
     int markMods = 0x06, markVk = (int)Keys.F;
     string toggleLabel = "Ctrl + Shift + M";
 
+    sealed class MapKeyBinding {
+        public string Action;
+        public int Mods, Vk;
+        public bool WithoutAlt, PrevDown;
+        public long NextRepeatAt;
+    }
+
+    MapKeyBinding[] mapKeys = DefaultMapKeys();
+
+    static MapKeyBinding[] DefaultMapKeys() => new[] {
+        new MapKeyBinding { Action = "search", Mods = 0, Vk = 0xBF, WithoutAlt = false },
+        new MapKeyBinding { Action = "random", Mods = 0, Vk = 0x52, WithoutAlt = false },
+        new MapKeyBinding { Action = "home", Mods = 0, Vk = 0x30, WithoutAlt = false },
+        new MapKeyBinding { Action = "zoomIn", Mods = 0, Vk = 0xBB, WithoutAlt = true },
+        new MapKeyBinding { Action = "zoomOut", Mods = 0, Vk = 0xBD, WithoutAlt = true },
+        new MapKeyBinding { Action = "help", Mods = 4, Vk = 0xBF, WithoutAlt = false },
+    };
+
+    void ApplyMapKeys(string spec) {
+        try {
+            var list = new List<MapKeyBinding>();
+            foreach(var item in spec.Split('|')) {
+                var p = item.Split(':');
+                if(p.Length < 4 || string.IsNullOrEmpty(p[0])) continue;
+                list.Add(new MapKeyBinding {
+                    Action = p[0],
+                    Mods = int.Parse(p[1]),
+                    Vk = int.Parse(p[2]),
+                    WithoutAlt = p[3] == "1",
+                });
+            }
+            if(list.Count > 0) mapKeys = list.ToArray();
+        } catch { }
+    }
+
     bool automatic = true, ready;
     string status = "Ожидание игры";
     string Status {
@@ -136,8 +171,74 @@ class Overlay : Form {
         return true;
     }
 
+    static bool IsMapKeyDown(int vk, int mods) {
+        if(IsVkDown(vk)) return true;
+        if(mods == 0) {
+            if(vk == 0xBB) return IsVkDown(0x6B); // + -> Numpad +
+            if(vk == 0xBD) return IsVkDown(0x6D); // - -> Numpad -
+            if(vk == 0x30) return IsVkDown(0x60); // 0 -> Numpad 0
+            if(vk == 0xBF) return IsVkDown(0x6F); // / -> Numpad /
+        }
+        return false;
+    }
+
+    void PollMapHotkeys(IntPtr foreground, bool game, bool alt) {
+        var keys = mapKeys;
+        if(keys == null || keys.Length == 0) return;
+        bool activeTarget = ready && Visible && WindowState != FormWindowState.Minimized && foreground != Handle;
+        if(!activeTarget) {
+            for(int i = 0; i < keys.Length; i++) {
+                keys[i].PrevDown = false;
+                keys[i].NextRepeatAt = 0;
+            }
+            return;
+        }
+        bool ctrlDown = IsVkDown(0x11);
+        bool shiftDown = IsVkDown(0x10);
+        bool altDown = IsVkDown(0x12);
+        bool overOverlay = !game && CursorOverOverlay();
+        long now = clock.ElapsedMilliseconds;
+        bool interactUsesAlt = interactVk == 0x12 || (interactMods & 1) != 0;
+        bool interactUsesCtrl = interactVk == 0x11 || (interactMods & 2) != 0;
+        bool interactUsesShift = interactVk == 0x10 || (interactMods & 4) != 0;
+
+        for(int i = 0; i < keys.Length; i++) {
+            var b = keys[i];
+            bool allowed = game ? (b.WithoutAlt || alt) : (alt || (b.WithoutAlt && overOverlay));
+            bool keyDown = allowed && IsMapKeyDown(b.Vk, b.Mods);
+            if(keyDown) {
+                bool needAlt = (b.Mods & 1) != 0;
+                bool needCtrl = (b.Mods & 2) != 0;
+                bool needShift = (b.Mods & 4) != 0;
+                bool ctrlOk = needCtrl ? ctrlDown : (!ctrlDown || (alt && interactUsesCtrl));
+                bool shiftOk = needShift
+                    ? shiftDown
+                    : (!shiftDown || (alt && interactUsesShift) || (b.Vk == 0xBB && b.Mods == 0));
+                bool altOk = needAlt ? altDown : (!altDown || (alt && interactUsesAlt));
+                keyDown = ctrlOk && shiftOk && altOk;
+            }
+            if(keyDown) {
+                bool fire = !b.PrevDown;
+                if(!fire && (b.Action == "zoomIn" || b.Action == "zoomOut") && b.NextRepeatAt > 0 && now >= b.NextRepeatAt) {
+                    fire = true;
+                    b.NextRepeatAt = now + 140;
+                } else if(fire) {
+                    b.NextRepeatAt = now + 320;
+                }
+                if(fire) {
+                    if(b.Action == "search") Activate();
+                    web.CoreWebView2.PostWebMessageAsString("action:" + b.Action);
+                }
+            } else {
+                b.NextRepeatAt = 0;
+            }
+            b.PrevDown = keyDown;
+        }
+    }
+
     void Command(string command) {
         if(command.StartsWith("hotkeys:")) { ApplyHotkeys(command.Substring(8)); return; }
+        if(command.StartsWith("mapkeys:")) { ApplyMapKeys(command.Substring(8)); return; }
         if(command.StartsWith("floor:")) { Locator.SetHintFloor(command.Substring(6)); return; }
         switch(command) {
             case "ready":
@@ -199,7 +300,7 @@ class Overlay : Form {
     (int version,long until,byte[] frame) missedParcel;
     LootReader reader;
     bool reading, identifying;
-    long nextPosition, nextText, nextReward;
+    long nextText, nextReward;
     readonly string[] args = Environment.GetCommandLineArgs();
 
     void Report(string message) {
@@ -507,6 +608,7 @@ class Overlay : Form {
                 ReleaseCapture();
                 SetForegroundWindow(restore);
             }
+            PollMapHotkeys(window, game, alt);
             if(!game || !automatic || !ready) { trackActive = false; return; }
             long now = clock.ElapsedMilliseconds;
             bool pressed = GetAsyncKeyState((int)Keys.F) < 0;

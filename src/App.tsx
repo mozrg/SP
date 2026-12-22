@@ -31,7 +31,7 @@ import {
   type RawPlaceRow,
 } from './lib/atlas';
 import { copyTextToClipboard, useMediaQuery } from './lib/hooks';
-import { HOTKEYS_EVENT, loadHotkeys, matchesCombo, type HotkeyMap } from './lib/hotkeys';
+import { HOTKEYS_EVENT, loadHotkeys, matchesCombo, type HotkeyMap, type MapHotkeyAction } from './lib/hotkeys';
 import { assetUrl, MOBILE_BREAKPOINT } from './lib/map';
 import { loadSnapshot, saveSnapshot, type PersistedSnapshot } from './lib/storage';
 import { DetailCard } from './components/DetailCard';
@@ -268,6 +268,14 @@ export default function App() {
   );
 
   const selectedPlace = selectedId !== null ? PLACE_BY_ID.get(selectedId) ?? null : null;
+  const mapActionsRef = useRef<Record<MapHotkeyAction, () => void>>({
+    search: () => {},
+    random: () => {},
+    home: () => {},
+    zoomIn: () => {},
+    zoomOut: () => {},
+    help: () => {},
+  });
   useEffect(() => {
     if (location.hostname !== 'silvernia.invalid') return;
     const bridge = (window as Window & { chrome?: { webview?: EventTarget & {
@@ -280,6 +288,11 @@ export default function App() {
       const parts = data.split(':');
       const [action, category, x, y] = parts;
       if (action === 'ui') return;
+      if (action === 'action') {
+        const handler = mapActionsRef.current[category as MapHotkeyAction];
+        if (handler) handler();
+        return;
+      }
       if (action === 'position') {
         const isFloor = category === 'floor';
         const floorId = isFloor ? parts[2] : null;
@@ -640,6 +653,15 @@ export default function App() {
     setResetRequest((value) => value + 1);
   }, []);
 
+  mapActionsRef.current = {
+    search: focusSearch,
+    random: handleRandomPlace,
+    home: handleHome,
+    zoomIn: () => mapApiRef.current?.zoomIn(),
+    zoomOut: () => mapApiRef.current?.zoomOut(),
+    help: () => setHelpOpen((open) => !open),
+  };
+
   // ── Готовность карты и загрузочная занавеска ──────────────────────────────
   const handleMapReady = useCallback(() => {
     setMapReady(true);
@@ -757,34 +779,43 @@ export default function App() {
       }
       if (isTyping || anyDialogOpen) return;
 
-      if (matchesCombo(event, hotkeys.search)) {
+      const ignoreAlt = location.hostname === 'silvernia.invalid' && hotkeys.interact.vk === 0x12;
+
+      if (matchesCombo(event, hotkeys.search, { ignoreAlt })) {
         event.preventDefault();
         focusSearch();
         return;
       }
-      if (matchesCombo(event, hotkeys.help)) {
+      if (matchesCombo(event, hotkeys.help, { ignoreAlt })) {
         event.preventDefault();
         setHelpOpen(true);
         return;
       }
-      if (matchesCombo(event, hotkeys.random)) {
+      if (matchesCombo(event, hotkeys.random, { ignoreAlt })) {
         event.preventDefault();
         handleRandomPlace();
         return;
       }
-      if (matchesCombo(event, hotkeys.home) || (!event.ctrlKey && !event.altKey && key === 'Home')) {
+      if (
+        matchesCombo(event, hotkeys.home, { ignoreAlt }) ||
+        (!event.ctrlKey && (!event.altKey || ignoreAlt) && key === 'Home')
+      ) {
         event.preventDefault();
         handleHome();
         return;
       }
-      if (matchesCombo(event, hotkeys.zoomIn)) {
-        if (mapFocused) return;
+      if (matchesCombo(event, hotkeys.zoomIn, { ignoreAlt })) {
+        const leafletHandles =
+          mapFocused && !event.altKey && !event.ctrlKey && (event.code === 'Equal' || event.code === 'NumpadAdd');
+        if (leafletHandles) return;
         event.preventDefault();
         mapApiRef.current?.zoomIn();
         return;
       }
-      if (matchesCombo(event, hotkeys.zoomOut)) {
-        if (mapFocused) return;
+      if (matchesCombo(event, hotkeys.zoomOut, { ignoreAlt })) {
+        const leafletHandles =
+          mapFocused && !event.altKey && !event.ctrlKey && (event.code === 'Minus' || event.code === 'NumpadSubtract');
+        if (leafletHandles) return;
         event.preventDefault();
         mapApiRef.current?.zoomOut();
         return;
