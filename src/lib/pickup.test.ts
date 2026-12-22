@@ -3,7 +3,8 @@ import { buildCatalog, type RawPlaceRow } from './atlas';
 import rawPlaces from '../data/places.json';
 import { expect, test } from 'vitest';
 import type { Place } from './atlas';
-import { matchPickup } from './pickup';
+import { LOCATION_BY_ID } from '../data/locations';
+import { hasNearbyIndoorPoint, isTwin, matchIndoorPickup, matchPickup } from './pickup';
 
 const make = (x: number, cat = 'chest') => ({ fx: x / 6144, fy: .5, cat } as Place);
 const one = make(200);
@@ -121,4 +122,26 @@ test('matches mailboxes on +10 small-reward and combat chests on task-reward', (
   const puzzle = make(604, 'puzzle');
   expect(matchPickup([chest], 'task-reward', 602, 2048)).toBe(chest);
   expect(matchPickup([chest, puzzle], 'task-reward', 602, 2048)).toBe(puzzle);
+});
+
+test('matches underground sewer points and prioritizes active floor in stacked chambers', () => {
+  const toroid = LOCATION_BY_ID['sewer-central-toroid'];
+  expect(toroid.points.length).toBeGreaterThan(100);
+  const chest = toroid.points.find((p) => p.id === 'sewer-central-toroid:111653')!;
+  expect(chest.floors).toEqual(['11601', '11602']);
+  const cx = chest.fx * 6144;
+  const cy = chest.fy * 4096;
+  expect(hasNearbyIndoorPoint(toroid.points, cx, cy, 35)).toBe(true);
+  expect(hasNearbyIndoorPoint(toroid.points, 2045.8, 2660.4, 35)).toBe(false);
+  expect(matchIndoorPickup(toroid.points, 'chest', cx + 2, cy - 1, '11601')?.id).toBe(chest.id);
+  expect(matchIndoorPickup(toroid.points, 'nearby', cx + 2, cy - 1, '11601')?.id).toBe(chest.id);
+  expect(matchIndoorPickup(toroid.points, 'interact', cx + 2, cy - 1, '11601')).toBeNull();
+});
+
+test('prefers named cross-source puzzle twin for Grid Shutdown pairs within 20px', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  const unnamed = places.find((p) => p.id === 800111004)!;
+  const named = places.find((p) => p.id === 51000011241002)!;
+  expect(isTwin(unnamed, named)).toBe(true);
+  expect(matchPickup(places, 'puzzle-reward', 1988, 2752)?.id).toBe(51000011241002);
 });

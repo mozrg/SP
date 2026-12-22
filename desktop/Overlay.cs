@@ -103,6 +103,7 @@ class Overlay : Form {
             case "auto":
                 automatic = !automatic;
                 generation++;
+                lastLocatedAt = 0;
                 rewards.Reset();
                 interaction.Reset();
                 Status = automatic ? (inGame ? "Игра подключена" : "Ожидание игры") : "Пауза";
@@ -362,6 +363,7 @@ class Overlay : Form {
             interaction.Reset();
             rewards.Reset();
             generation++;
+            lastLocatedAt = 0;
             lastWindow = window;
             lastPid = pid;
             inGame = false;
@@ -669,6 +671,7 @@ class Overlay : Form {
     }
 
     OpenCvSharp.Point? lastPosition, candidate;
+    long lastLocatedAt;
     static double Distance(OpenCvSharp.Point a,OpenCvSharp.Point b) =>
         Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2));
 
@@ -685,20 +688,22 @@ class Overlay : Form {
             string floorId = null;
             try {
                 if(IsDisposed || generation != version) return;
-                if(key == null) {
-                    var located = await Task.Run(() => Locator.LocateFloor(bytes,true));
-                    position = located.position;
-                    floorId = located.floorId;
-                } else {
-                    position = await Task.Run(() => Locator.Locate(bytes,false));
+                var located = await Task.Run(() => Locator.LocateFloor(bytes, key == null));
+                position = located.position;
+                floorId = located.floorId;
+                if(!position.HasValue && fallback != null && fallback != bytes) {
+                    var fb = await Task.Run(() => Locator.LocateFloor(fallback,true));
+                    position = fb.position;
+                    floorId = fb.floorId;
                 }
-                if(!position.HasValue && fallback != null && fallback != bytes)
-                    position = await Task.Run(() => Locator.Locate(fallback,true));
                 // Once we have the district, try the first notification again
                 // locally. A running player can have left the parcel by now.
                 if(position.HasValue && original != null) {
-                    var initial = await Task.Run(() => Locator.Locate(original,true));
-                    if(initial.HasValue && Distance(initial.Value,position.Value) <= 65) position = initial;
+                    var initial = await Task.Run(() => Locator.LocateFloor(original,true));
+                    if(initial.position.HasValue && Distance(initial.position.Value,position.Value) <= 65) {
+                        position = initial.position;
+                        floorId = initial.floorId;
+                    }
                 }
                 if(after != null) end = await Task.Run(() => Locator.Locate(after));
             } finally { locator.Release(); }
@@ -711,9 +716,12 @@ class Overlay : Form {
                     if(jump && !(candidate.HasValue && Distance(p,candidate.Value) < 40)) { candidate = p; return; }
                     lastPosition = p;
                     candidate = null;
+                    lastLocatedAt = clock.ElapsedMilliseconds;
                 }
-                if(inGame && !Status.EndsWith("рядом"))
-                    Status = position.HasValue ? "Позиция определена" : "Не видно мини-карту";
+                if(inGame && !Status.EndsWith("рядом")) {
+                    if(position.HasValue) Status = "Позиция определена";
+                    else if(lastLocatedAt == 0 || clock.ElapsedMilliseconds - lastLocatedAt > 1800) Status = "Не видно мини-карту";
+                }
                 if(position.HasValue) {
                     var msg = floorId != null
                         ? $"position:floor:{floorId}:{position.Value.X}:{position.Value.Y}"
@@ -741,7 +749,10 @@ class Overlay : Form {
                 Report("Нет подтверждения · изменилось положение");
                 return;
             }
-            web.CoreWebView2.PostWebMessageAsString($"pickup:{key}:{pt.X}:{pt.Y}");
+            var pickupMsg = floorId != null
+                ? $"pickup:{key}:{pt.X}:{pt.Y}:{floorId}"
+                : $"pickup:{key}:{pt.X}:{pt.Y}";
+            web.CoreWebView2.PostWebMessageAsString(pickupMsg);
         } catch(Exception ex) {
             if(!IsDisposed) Report("Ошибка мини-карты · "+ex.GetBaseException().Message);
         } finally { pending--; }

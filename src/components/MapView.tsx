@@ -13,8 +13,6 @@ import { CATEGORIES, CATEGORY_BY_KEY, type CategoryKey } from '../data/categorie
 import {
   FLOOR_LOOKUP,
   LOCATIONS,
-  loadIndoorFound,
-  saveIndoorFound,
   type FloorLayer,
   type IndoorLocation,
   type IndoorPoint,
@@ -67,6 +65,7 @@ interface MapViewProps {
   placeById: ReadonlyMap<number, Place>;
   activeCategories: ReadonlySet<CategoryKey>;
   found: ReadonlySet<number>;
+  indoorFound: ReadonlySet<string>;
   hideFound: boolean;
   selectedId: number | null;
   focusRequest: FocusRequest | null;
@@ -83,6 +82,7 @@ interface MapViewProps {
   detailOpen: boolean;
   apiRef?: RefObject<MapApi | null>;
   onSelectPlace: (id: number) => void;
+  onToggleIndoorFound: (id: string) => void;
   onSelectDistrict: (id: DistrictId) => void;
   onBackgroundClick: () => void;
   onRandomPlace: () => void;
@@ -193,6 +193,7 @@ export function MapView({
   placeById,
   activeCategories,
   found,
+  indoorFound,
   hideFound,
   selectedId,
   focusRequest,
@@ -205,6 +206,7 @@ export function MapView({
   detailOpen,
   apiRef,
   onSelectPlace,
+  onToggleIndoorFound,
   onSelectDistrict,
   onBackgroundClick,
   onRandomPlace,
@@ -227,6 +229,7 @@ export function MapView({
   const pendingFitRef = useRef(false);
   const [following, setFollowing] = useState(overlay);
   const [nearId, setNearId] = useState<number | null>(null);
+  const [nearIndoorId, setNearIndoorId] = useState<string | null>(null);
   const nearby = nearId != null && !found.has(nearId) ? placeById.get(nearId) : null;
   const followRef = useRef(overlay);
   const playerRef = useRef<L.LatLng | null>(null);
@@ -260,7 +263,6 @@ export function MapView({
   const [view, setView] = useState({ zoom: MIN_ZOOM, fitZoom: MIN_ZOOM });
   const [activeFloorId, setActiveFloorId] = useState<string | null>(null);
   const [locationsOpen, setLocationsOpen] = useState(false);
-  const [indoorFound, setIndoorFound] = useState<Set<string>>(() => loadIndoorFound());
   const [selectedIndoor, setSelectedIndoor] = useState<IndoorPoint | null>(null);
   const autoFloorRef = useRef(false);
   const floorLayerGroupRef = useRef<L.LayerGroup | null>(null);
@@ -268,6 +270,9 @@ export function MapView({
   const activeFloor = activeFloorId ? (FLOOR_LOOKUP[activeFloorId] ?? null) : null;
   const activeFloorRef = useRef(activeFloor);
   activeFloorRef.current = activeFloor;
+  const nearIndoor = nearIndoorId && activeFloor && !indoorFound.has(nearIndoorId)
+    ? (activeFloor.location.points.find((pt) => pt.id === nearIndoorId) ?? null)
+    : null;
 
   const openLocationFloor = useCallback((loc: IndoorLocation, floorId?: string, focus = true) => {
     const floor = (floorId ? loc.floors.find((f) => f.id === floorId) : null) ?? defaultFloorFor(loc);
@@ -297,16 +302,6 @@ export function MapView({
     if (zoomBack && map && map.getZoom() > 2.25) {
       map.setZoom(1.75, { animate: !prefersReducedMotion() });
     }
-  }, []);
-
-  const toggleIndoorFound = useCallback((id: string) => {
-    setIndoorFound((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      saveIndoorFound(next);
-      return next;
-    });
   }, []);
 
   useEffect(ensureMarkerPalette, []);
@@ -619,14 +614,24 @@ export function MapView({
     });
     let positionTimeout: number | undefined;
     const updatePlayer = (event: Event) => {
-      const { x, y, floorId, near } = (event as CustomEvent<{x: number; y: number; floorId?: string | null; near: number | null}>).detail;
+      const { x, y, floorId, near, nearIndoorId: nextNearIndoor } = (
+        event as CustomEvent<{
+          x: number;
+          y: number;
+          floorId?: string | null;
+          near: number | null;
+          nearIndoorId?: string | null;
+        }>
+      ).detail;
       if (!(x > 0 && x < 6144 && y > 0 && y < 4096)) {
         player.remove();
         playerRef.current = null;
         setNearId(null);
+        setNearIndoorId(null);
         return;
       }
       setNearId(near);
+      setNearIndoorId(nextNearIndoor ?? null);
       const next = L.latLng(placeToLatLng({ fx: x / 6144, fy: y / 4096 }));
       const first = !playerRef.current;
       playerRef.current = next;
@@ -664,6 +669,7 @@ export function MapView({
         player.remove();
         playerRef.current = null;
         setNearId(null);
+        setNearIndoorId(null);
       }, 6000);
     };
     window.addEventListener('atlas-position', updatePlayer);
@@ -1073,11 +1079,13 @@ export function MapView({
       const cat = CATEGORY_BY_KEY[pt.cat];
       const isFound = indoorFound.has(pt.id);
       const isSel = selectedIndoor?.id === pt.id;
+      if (hideFound && isFound && !isSel) continue;
+      const otherFloor = Boolean(pt.floors && !pt.floors.includes(activeFloor.floor.id));
       const size = overlay ? 24 : 28;
       const m = L.marker(placeToLatLng(pt), {
         pane: 'floorMarkersPane',
         icon: L.divIcon({
-          className: `indoor-marker${isFound ? ' is-found' : ''}${isSel ? ' is-selected' : ''}`,
+          className: `indoor-marker${isFound ? ' is-found' : ''}${isSel ? ' is-selected' : ''}${otherFloor ? ' is-other-floor' : ''}`,
           html: `<img src="${assetUrl(`icons/${pt.cat}.webp`)}" alt="" draggable="false" />`,
           iconSize: L.point(size, size),
           iconAnchor: L.point(size / 2, size / 2),
@@ -1088,7 +1096,8 @@ export function MapView({
         const el = m.getElement();
         if (el && cat) el.style.setProperty('--cat-color', cat.color);
       });
-      m.bindTooltip(escapeHtml(pt.title), {
+      const tip = otherFloor ? `${escapeHtml(pt.title)} · другой уровень` : escapeHtml(pt.title);
+      m.bindTooltip(tip, {
         direction: 'top',
         offset: L.point(0, -(size / 2)),
         opacity: 1,
@@ -1262,7 +1271,12 @@ export function MapView({
       }`}
     >
       <SilverBackdrop />
-      {following && nearby && !detailOpen && (
+      {following && !detailOpen && nearIndoor && (
+        <button className="map-nearby" type="button" onClick={() => setSelectedIndoor(nearIndoor)}>
+          Рядом · {nearIndoor.title}
+        </button>
+      )}
+      {following && !detailOpen && !nearIndoor && nearby && (
         <button className="map-nearby" type="button" onClick={() => onSelectPlace(nearby.id)}>
           Рядом · {nearby.title}
         </button>
@@ -1406,7 +1420,41 @@ export function MapView({
         </div>
       )}
 
-      {activeFloor && (
+      {activeFloor && (overlay ? (
+        <div className="floor-switcher floor-switcher--compact" role="region" aria-label="Переключатель этажей">
+          <span
+            className="floor-switcher__name"
+            title={`${activeFloor.location.name} (${activeFloor.location.quarter})`}
+          >
+            {activeFloor.location.name.replace(/^Канализация\s*·\s*/, '')}
+          </span>
+          <div className="floor-switcher__pills">
+            {activeFloor.location.floors.map((floor) => {
+              const short = floor.name.replace(/^(?:Этаж|Уровень)\s+/i, '');
+              return (
+                <button
+                  key={floor.id}
+                  type="button"
+                  className={`floor-switcher__pill${floor.id === activeFloor.floor.id ? ' is-active' : ''}`}
+                  title={floor.name}
+                  onClick={() => openLocationFloor(activeFloor.location, floor.id, false)}
+                >
+                  {short}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className="floor-switcher__close"
+            onClick={() => closeFloorView(true)}
+            aria-label="Вернуться к обзору города"
+            title="Обзор города"
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
         <div className="floor-switcher" role="region" aria-label="Переключатель этажей">
           <div className="floor-switcher__head">
             <div>
@@ -1446,7 +1494,7 @@ export function MapView({
             </button>
           </div>
         </div>
-      )}
+      ))}
 
       {selectedIndoor && (
         <div className="indoor-card" role="region" aria-label={selectedIndoor.title}>
@@ -1461,12 +1509,15 @@ export function MapView({
             <p className="indoor-card__meta">
               {CATEGORY_BY_KEY[selectedIndoor.cat]?.singular ?? selectedIndoor.cat}
               {activeFloor ? ` · ${activeFloor.location.name}` : ''}
+              {activeFloor && selectedIndoor.floors && !selectedIndoor.floors.includes(activeFloor.floor.id)
+                ? ' · другой уровень'
+                : ''}
             </p>
           </div>
           <button
             type="button"
             className={`indoor-card__toggle${indoorFound.has(selectedIndoor.id) ? ' is-found' : ''}`}
-            onClick={() => toggleIndoorFound(selectedIndoor.id)}
+            onClick={() => onToggleIndoorFound(selectedIndoor.id)}
           >
             {indoorFound.has(selectedIndoor.id) ? 'Найдено ✓' : 'Отметить'}
           </button>

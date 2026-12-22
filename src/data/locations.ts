@@ -15,6 +15,8 @@ export interface IndoorPoint {
   title: string;
   fx: number;
   fy: number;
+  /** Если задано, метка относится к перечисленным уровням (в многоуровневых залах). */
+  floors?: string[];
 }
 
 export interface IndoorLocation {

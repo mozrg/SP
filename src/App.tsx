@@ -1,6 +1,7 @@
 import { DesktopBar } from './components/DesktopBar';
 import { discovery, loadDiscoveries, mergeDiscoveries, storeDiscoveries } from './lib/discoveries';
-import { matchPickup } from './lib/pickup';
+import { hasNearbyIndoorPoint, isTwin, matchIndoorPickup, matchPickup } from './lib/pickup';
+import { FLOOR_LOOKUP, loadIndoorFound, saveIndoorFound } from './data/locations';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanelLeftOpen, RefreshCw } from 'lucide-react';
 import rawPlaces from './data/places.json';
@@ -86,6 +87,7 @@ export default function App() {
 
   // ── Состояние, которое сохраняется в localStorage ─────────────────────────
   const [found, setFound] = useState<ReadonlySet<number>>(() => initialSnapshot.found);
+  const [indoorFound, setIndoorFound] = useState<ReadonlySet<string>>(() => loadIndoorFound());
   const [favorites, setFavorites] = useState<ReadonlySet<number>>(() => initialSnapshot.favorites);
   const [activeCategories, setActiveCategories] = useState<ReadonlySet<CategoryKey>>(
     () => initialSnapshot.active,
@@ -126,6 +128,10 @@ export default function App() {
   useEffect(() => {
     saveSnapshot({ found, favorites, active: activeCategories, hideFound }, undefined, VALID_IDS);
   }, [found, favorites, activeCategories, hideFound, VALID_IDS]);
+
+  useEffect(() => {
+    saveIndoorFound(indoorFound);
+  }, [indoorFound]);
 
   useEffect(() => {
     setSearchLimit(SEARCH_STEP);
@@ -227,12 +233,52 @@ export default function App() {
         const floorId = isFloor ? parts[2] : null;
         const px = Number(isFloor ? parts[3] : x);
         const py = Number(isFloor ? parts[4] : y);
-        const nearby = matchPickup(CATALOG, 'lost-package', px, py)
-          ?? matchPickup(CATALOG, 'nearby', px, py);
+        const floorInfo = floorId ? FLOOR_LOOKUP[floorId] : null;
+        let near: number | null = null;
+        let nearIndoorId: string | null = null;
+        if (floorInfo?.location.kind === 'sewer') {
+          const indoorHit =
+            matchIndoorPickup(floorInfo.location.points, 'lost-package', px, py, floorId) ??
+            matchIndoorPickup(floorInfo.location.points, 'nearby', px, py, floorId);
+          if (indoorHit) {
+            nearIndoorId = indoorHit.id;
+          } else if (!hasNearbyIndoorPoint(floorInfo.location.points, px, py, 35)) {
+            const fallback = matchPickup(CATALOG, 'lost-package', px, py) ?? matchPickup(CATALOG, 'nearby', px, py);
+            near = fallback?.id ?? null;
+          }
+        } else {
+          const nearby = matchPickup(CATALOG, 'lost-package', px, py)
+            ?? matchPickup(CATALOG, 'nearby', px, py);
+          near = nearby?.id ?? null;
+        }
         window.dispatchEvent(new CustomEvent('atlas-position', {
-          detail: { x: px, y: py, floorId, near: nearby?.id ?? null },
+          detail: { x: px, y: py, floorId, near, nearIndoorId },
         }));
         return;
+      }
+      if (action === 'pickup') {
+        const px = Number(x);
+        const py = Number(y);
+        const pickupFloorId = parts[4] ?? null;
+        const floorInfo = pickupFloorId ? FLOOR_LOOKUP[pickupFloorId] : null;
+        if (floorInfo?.location.kind === 'sewer') {
+          const indoorHit = matchIndoorPickup(floorInfo.location.points, category, px, py, pickupFloorId);
+          if (indoorHit) {
+            if (!indoorFound.has(indoorHit.id)) {
+              setIndoorFound((previous) => new Set(previous).add(indoorHit.id));
+              showToast(`Найдено · ${indoorHit.title}`);
+              bridge.postMessage(`status:Найдено · ${indoorHit.title}`);
+            }
+            return;
+          }
+          if (hasNearbyIndoorPoint(floorInfo.location.points, px, py, 35)) {
+            const label = REWARD_NAMES[category] ?? CATEGORIES.find(item => item.key === category)?.singular ?? 'награда';
+            bridge.postMessage(category === 'interact'
+              ? `status:Действие без отметки (${x}, ${y})`
+              : `status:Подземелье · нет однозначной точки · ${label} (${x}, ${y})`);
+            return;
+          }
+        }
       }
       let place = action === 'pickup'
         ? matchPickup(CATALOG, category, Number(x), Number(y))
@@ -256,18 +302,27 @@ export default function App() {
         const label = REWARD_NAMES[category] ?? CATEGORIES.find(item => item.key === category)?.singular ?? 'награда';
         bridge.postMessage(category === 'interact'
           ? `status:Действие без отметки (${x}, ${y})`
-          : `status:Нет однозначной точки рядом · ${label} (${x}, ${y})`);
+          : category === 'task-reward'
+            ? `status:Событие без метки в каталоге (${x}, ${y})`
+            : `status:Нет однозначной точки рядом · ${label} (${x}, ${y})`);
         return;
       }
       const id = place.id;
-      setFound(previous => new Set(previous).add(id));
+      const twin = action === 'pickup' && place.cat === 'puzzle'
+        ? CATALOG.find((other) => other !== place && isTwin(place!, other))
+        : null;
+      setFound((previous) => {
+        const next = new Set(previous).add(id);
+        if (twin) next.add(twin.id);
+        return next;
+      });
       showToast(`Найдено · ${place.title}`);
       bridge.postMessage(`status:${created ? 'Новая точка' : 'Найдено'} · ${place.title}`);
     };
     bridge.addEventListener('message', receive);
     bridge.postMessage(target ? String(target.id) : '');
     return () => bridge.removeEventListener('message', receive);
-  }, [selectedPlace, found, showToast, CATALOG, extra]);
+  }, [selectedPlace, found, indoorFound, showToast, CATALOG, extra]);
 
   // ── Районы ────────────────────────────────────────────────────────────────
   const flyToDistrict = useCallback((districtId: DistrictId) => {
@@ -373,6 +428,15 @@ export default function App() {
     });
   }, []);
 
+  const handleToggleIndoorFound = useCallback((id: string) => {
+    setIndoorFound((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
   const handleToggleFavorite = useCallback((id: number) => {
     setFavorites((previous) => {
       const next = new Set(previous);
@@ -394,6 +458,7 @@ export default function App() {
 
   const handleResetProgress = useCallback(() => {
     setFound(new Set<number>());
+    setIndoorFound(new Set<string>());
     showToast('Прогресс исследования сброшен');
   }, [showToast]);
 
@@ -728,6 +793,7 @@ export default function App() {
           placeById={PLACE_BY_ID}
           activeCategories={activeCategories}
           found={found}
+          indoorFound={indoorFound}
           hideFound={hideFound}
           selectedId={selectedId}
           focusRequest={focusRequest}
@@ -740,6 +806,7 @@ export default function App() {
           detailOpen={selectedPlace !== null || selectedDistrictId !== null}
           apiRef={mapApiRef}
           onSelectPlace={handleSelectFromMap}
+          onToggleIndoorFound={handleToggleIndoorFound}
           onSelectDistrict={handleSelectDistrictFromMap}
           onBackgroundClick={handleCloseCard}
           onRandomPlace={handleRandomPlace}
