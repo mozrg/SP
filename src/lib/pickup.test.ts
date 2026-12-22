@@ -73,3 +73,43 @@ test('matches rewards separately from adjacent interactions in the recording', (
   expect(matchPickup(places, 'cache', 2250, 2620)).toBeNull();
   expect(matchPickup(places, 'puzzle-reward', 2066, 2610)?.id).toBe(800111033);
 });
+
+test('separates the balloon and the adjacent grid puzzle in the two recordings', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  expect(matchPickup(places, 'small-reward', 2392, 2333)?.id).toBe(301003);
+  expect(matchPickup(places, 'chest', 2397, 2337)?.rawName).toBe('Отключение сети');
+  expect(matchPickup(places, 'small-reward', 2157, 2989)?.id).toBe(300103);
+  expect(matchPickup(places, 'small-reward', 1957, 2333)?.id).toBe(800111043);
+  expect(matchPickup(places, 'small-reward', 1845, 2324)?.id).toBe(800111042);
+  expect(matchPickup(places, 'chest', 2157, 2989)).toBeNull();
+  expect(discovery(places, 'small-reward', 2157, 3100)).toBeNull();
+});
+
+test('completion receipts match the wall mazes and lockboxes locally', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  for (const [x, y] of [[2508, 2962], [2612, 3353], [3666, 2648], [2186, 2595]]) {
+    expect(matchPickup(places, 'task-reward', x, y)?.rawName).toBe('Настенный лабиринт');
+    expect(matchPickup(places, 'lock-reward', x, y)).toBeNull();
+  }
+  for (const [x, y] of [[3876, 2426], [2478, 3030]]) {
+    expect(matchPickup(places, 'lock-reward', x, y)?.rawName).toBe('Испытание с замком');
+  }
+});
+
+test('a late parcel notification cannot add a second marker as the player runs away', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  expect(matchPickup(places, 'parcel-retry', 1749, 2869)?.id).toBe(411002);
+  expect(matchPickup(places, 'parcel-retry', 2422, 2842)?.id).toBe(1500401011);
+  expect(matchPickup(places, 'parcel-retry', 1726, 2878)).toBeNull();
+  expect(discovery(places, 'parcel-retry', 1726, 2878)).toBeNull();
+});
+
+test('generic prompts do not collect a package, chest, puzzle or balloon by proximity', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  for (const [x, y] of [[2090, 3021], [2443, 2393], [2508, 2962], [2392, 2333]]) {
+    expect(matchPickup(places, 'interact', x, y)).toBeNull();
+  }
+  expect(matchPickup(places, 'nearby', 2443, 2393)?.cat).toBe('chest');
+  expect(matchPickup(places, 'nearby', 2392, 2333)).toBeNull(); // Two plausible targets.
+  expect(matchPickup(places, 'lost-package', 2084, 3015)?.id).toBe(100050);
+});

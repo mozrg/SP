@@ -15,6 +15,9 @@ class Overlay : Form {
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mods,Keys key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd,out Rectangle rect);
@@ -52,9 +55,8 @@ class Overlay : Form {
             case "auto":
                 automatic = !automatic;
                 generation++;
-                searchMini = null;
+                rewards.Reset();
                 interaction.Reset();
-                timer.Enabled = automatic;
                 Status = automatic ? (inGame ? "Игра подключена" : "Ожидание игры") : "Пауза";
                 break;
             case "min": WindowState = FormWindowState.Minimized; break;
@@ -65,6 +67,8 @@ class Overlay : Form {
         }
     }
     readonly Interaction interaction = new Interaction();
+    readonly OverlayMouse mouse = new OverlayMouse();
+    readonly RewardTracker rewards = new RewardTracker();
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly System.Threading.SemaphoreSlim locator = new System.Threading.SemaphoreSlim(1);
     IntPtr lastWindow;
@@ -73,11 +77,10 @@ class Overlay : Form {
     long nextFrame;
     readonly Queue<string> events = new Queue<string>();
     readonly Dictionary<string,long> notices = new Dictionary<string,long>();
+    (int version,long until,byte[] frame) missedParcel;
     LootReader reader;
     bool reading, identifying;
-    long searchUntil;
-    byte[] searchMini;
-    long nextPosition, nextText, nextReward, lastChest = -10000;
+    long nextPosition, nextText, nextReward;
     readonly string[] args = Environment.GetCommandLineArgs();
 
     void Report(string message) {
@@ -115,7 +118,7 @@ class Overlay : Form {
                 if(!show.WaitOne(0)) return;
                 window.Show();
                 window.WindowState = FormWindowState.Normal;
-                window.Activate();
+                if(!window.IsGame(GetForegroundWindow())) window.Activate();
             };
             wake.Start();
             Application.Run(window);
@@ -137,6 +140,10 @@ class Overlay : Form {
         Controls.Add(web);
         timer.Tick += (s,e) => Scan();
         Shown += async (s,e) => {
+            if(!test) {
+                Scan();
+                timer.Start();
+            }
             try {
                 var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SilverniaAtlas",test ? "Test" : "Profile"));
@@ -163,12 +170,17 @@ class Overlay : Form {
                     target = msg;
                     if((test || args.Contains("--recover")) && !testSent) {
                         testSent = true;
+                        if(test && args.Contains("--mouse")) {
+                            try { ReplayTests.CheckMouse(this); }
+                            catch(Exception error) {
+                                File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"mouse-test.log"),error.ToString());
+                                Environment.ExitCode = 5;
+                            }
+                            Close();
+                            return;
+                        }
                         if(test) Hide();
                         Replay(test);
-                        if(!test) timer.Start();
-                    } else if(!test && !timer.Enabled && automatic) {
-                        Status = "Ожидание игры";
-                        timer.Start();
                     }
                 };
                 if(test) {
@@ -242,7 +254,11 @@ class Overlay : Form {
         switch(m.WParam.ToInt32()) {
             case 1:
                 if(Visible && WindowState != FormWindowState.Minimized) Hide();
-                else { Show(); WindowState = FormWindowState.Normal; Activate(); }
+                else {
+                    Show();
+                    WindowState = FormWindowState.Normal;
+                    if(!IsGame(GetForegroundWindow())) Activate();
+                }
                 break;
             case 2: Mark(); break;
         }
@@ -260,7 +276,7 @@ class Overlay : Form {
         GetWindowThreadProcessId(window,out uint pid);
         if(lastWindow != window || lastPid != pid) {
             interaction.Reset();
-            searchMini = null;
+            rewards.Reset();
             generation++;
             lastWindow = window;
             lastPid = pid;
@@ -296,7 +312,15 @@ class Overlay : Form {
     void Scan() {
         try {
             var window = GetForegroundWindow();
-            if(!IsGame(window)) return;
+            bool game = IsGame(window);
+            // Mouse routing must stay active while recognition is paused or loading.
+            bool alt = GetAsyncKeyState((int)Keys.Menu) < 0;
+            var restore = mouse.Update(Handle,window,lastPid,game,alt);
+            if(restore != IntPtr.Zero && window == GetForegroundWindow() && !IsIconic(restore)) {
+                ReleaseCapture();
+                SetForegroundWindow(restore);
+            }
+            if(!game || !automatic || !ready) return;
             long now = clock.ElapsedMilliseconds;
             bool pressed = GetAsyncKeyState((int)Keys.F) < 0;
             bool edge = pressed && !down;
@@ -310,6 +334,7 @@ class Overlay : Form {
             if(bounds.IsEmpty || !bounds.Contains(hint) ||
                (Visible && WindowState != FormWindowState.Minimized && (Bounds.IntersectsWith(hint) || Bounds.IntersectsWith(map)))) {
                 interaction.Reset();
+                rewards.Reset();
                 Status = "Перекрыта игра · Ctrl+Shift+M";
                 return;
             }
@@ -318,23 +343,16 @@ class Overlay : Form {
             var prompt = Prompt.Read(frame);
             using var crop = CaptureScreen(map);
             var mini = Encode(crop);
-            if(GetForegroundWindow() != window) { interaction.Reset(); return; }
+            if(GetForegroundWindow() != window) { interaction.Reset(); rewards.Reset(); return; }
+            rewards.Observe(prompt,mini,now);
             var completed = interaction.Observe(prompt,mini,now);
-            if(prompt == "chest") lastChest = now;
-            if(prompt == "search") { searchMini = mini; searchUntil = now+2700; }
             if(completed != null) ProcessAction(completed);
             if(now >= nextReward) {
                 nextReward = now+220;
-                if(searchMini != null && now > searchUntil) searchMini = null;
-                if(searchMini != null && prompt == null && bounds.Contains(Feed(bounds))) {
-                    using var feed = CaptureScreen(Feed(bounds));
-                    if(Prompt.SearchLoot(feed) && GetForegroundWindow()==window) {
-                        Notice("cache",searchMini,now);
-                        searchMini = null;
-                    }
-                }
-                var reward = DetectReward(bounds,CaptureScreen,now-lastChest>4800);
-                if(reward != null && GetForegroundWindow()==window) Notice(reward,mini,now);
+                var flags = DetectReward(bounds,CaptureScreen);
+                if(GetForegroundWindow() != window) { interaction.Reset(); rewards.Reset(); return; }
+                var reward = rewards.Read(flags,mini,now);
+                if(reward.category != null) Notice(reward.category,reward.mini,now,reward.fallback);
             }
             if(prompt == "interact" && reader?.Available == true && !identifying && now >= nextIdentify) {
                 nextIdentify = now+450;
@@ -353,6 +371,7 @@ class Overlay : Form {
             }
         } catch(Exception ex) {
             interaction.Reset();
+            rewards.Reset();
             nextFrame = clock.ElapsedMilliseconds + 2000;
             Status = "Ошибка захвата · повтор · "+ex.GetBaseException().Message;
         }
@@ -360,23 +379,29 @@ class Overlay : Form {
 
     static Rectangle Feed(Rectangle bounds) => HudRegion(bounds,1606,380,290,300);
 
-    static string DetectReward(Rectangle bounds,Func<Rectangle,Bitmap> capture,bool allowPuzzle) {
+    static RewardSignals DetectReward(Rectangle bounds,Func<Rectangle,Bitmap> capture) {
         var feed = Feed(bounds);
-        if(!bounds.Contains(feed)) return null;
+        if(!bounds.Contains(feed)) return RewardSignals.None;
         using var items = capture(feed);
-        if(Prompt.Parcel(items)) return "lost-package";
-        if(!allowPuzzle) return null;
+        var flags = Prompt.Feed(items);
         using var receipt = capture(HudRegion(bounds,895,575,130,54));
-        using var rep = capture(HudRegion(bounds,862,166,184,60));
-        if(Prompt.PuzzleReward(receipt,rep)) return "puzzle-reward";
+        double banner = Prompt.Banner(receipt);
+        if(banner >= .56) flags |= RewardSignals.Banner;
+        if(banner >= .58) {
+            using var rep = capture(HudRegion(bounds,862,166,184,60));
+            if(Prompt.PuzzleReward(rep)) return flags | RewardSignals.Puzzle;
+        }
+        if(!flags.HasFlag(RewardSignals.Loot)) return flags;
         using var objective = capture(HudRegion(bounds,35,227,235,66));
-        return Prompt.StreetReward(receipt,items,objective) ? "puzzle-reward" : null;
+        var task = Prompt.Objective(objective);
+        if(task == RewardSignals.Puzzle && banner < .56) task = RewardSignals.CompletedTask;
+        return flags | task;
     }
 
-    void Notice(string category,byte[] mini,long now) {
+    void Notice(string category,byte[] mini,long now,byte[] fallback = null) {
         bool repeat = notices.TryGetValue(category,out long last) && now-last < 1900;
         notices[category] = now;
-        if(!repeat) Locate(category,mini);
+        if(!repeat) Locate(category,mini,fallback:fallback);
     }
 
     long nextIdentify;
@@ -417,7 +442,10 @@ class Overlay : Form {
     }
 
     void ProcessAction(Interaction.Action action) {
-        if(action.Key == "search") return; // A matching currency receipt confirms the cache.
+        // These objects require a receipt, even if F was pressed.
+        if(action.Key == "search" || action.Key == "chest" || action.Key == "puzzle" ||
+           action.Key == "lost-package" || action.Key == "balloon") return;
+        if(action.Key == "interact" && !action.Pressed) return;
         Locate(action.Key,action.Before,action.Pressed ? null : action.After);
     }
 
@@ -438,7 +466,8 @@ class Overlay : Form {
                 foreach(var time in new[]{"100.5","315","362.5","550","565","428"}) {
                     using var frame = new Bitmap(Path.Combine(args[3],"v"+time+".png"));
                     var bounds = new Rectangle(Point.Empty,frame.Size);
-                    string reward = DetectReward(bounds,r => frame.Clone(r,frame.PixelFormat),true);
+                    var flags = DetectReward(bounds,r => frame.Clone(r,frame.PixelFormat));
+                    string reward = new RewardTracker().Read(flags,null,1).category;
                     var expected = time=="315" ? "puzzle-reward" : time=="428" || time=="565" ? null : "lost-package";
                     if(reward != expected) throw new InvalidDataException(time+" reward "+reward);
                     using var crop = frame.Clone(Mini(bounds),frame.PixelFormat);
@@ -446,8 +475,11 @@ class Overlay : Form {
                     if(time=="428") {
                         using var receipt = new Bitmap(Path.Combine(args[3],"v429.5.png"));
                         using var feed = receipt.Clone(Feed(bounds),receipt.PixelFormat);
-                        if(!Prompt.SearchLoot(feed)) throw new InvalidDataException("Нет награды за обыск");
-                        Locate("cache",Encode(crop));
+                        var cache = new RewardTracker();
+                        cache.Observe("search",Encode(crop),1);
+                        var found = cache.Read(Prompt.Feed(feed),null,1500);
+                        if(found.category != "cache") throw new InvalidDataException("Нет награды за обыск");
+                        Locate(found.category,found.mini);
                     }
                 }
                 return;
@@ -459,7 +491,8 @@ class Overlay : Form {
                 for(int i=0;i<4;i++) {
                     using var frame = new Bitmap(args[i+2]);
                     var rect = new Rectangle(Point.Empty,frame.Size);
-                    var reward = DetectReward(rect,r => frame.Clone(r,frame.PixelFormat),true);
+                    var flags = DetectReward(rect,r => frame.Clone(r,frame.PixelFormat));
+                    var reward = new RewardTracker().Read(flags,null,1).category;
                     if(test && reward != expected[i]) throw new InvalidDataException($"Кадр {i+1}: {reward}");
                     if(reward == null && !(test && i == 3)) continue;
                     using var crop = frame.Clone(Mini(rect),frame.PixelFormat);
@@ -482,11 +515,15 @@ class Overlay : Form {
                 // Each still represents a stable interval.
                 for(int i=0;i<10;i++) {
                     var action = replay.Observe(i<3 ? key : null,Encode(i<3 ? crop : end),i*100);
-                    if(action != null) ProcessAction(action);
+                    // This explicit two-image recovery is requested by the user.
+                    // It may predate the reward feed and is never run by Scan.
+                    if(action?.Key == "chest") Locate(action.Key,action.Before,action.After);
+                    else if(action != null) ProcessAction(action);
                 }
                 return;
             }
             if(!test) return;
+            ReplayTests.CheckRewards();
             if(LootReader.Rewards(new[]{"Найдите сундук", "Улитка в банке"}).Any())
                 throw new InvalidDataException("Текст задания принят за награду");
             if(!LootReader.Rewards(new[]{"Белый песок × 1","Потерянная посылка +1","Когнито-пин активирован"})
@@ -531,16 +568,27 @@ class Overlay : Form {
     static double Distance(OpenCvSharp.Point a,OpenCvSharp.Point b) =>
         Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2));
 
-    async void Locate(string key,byte[] bytes,byte[] after = null) {
+    async void Locate(string key,byte[] bytes,byte[] after = null,byte[] fallback = null) {
         if(pending >= 6) { Report("Очередь распознавания заполнена"); return; }
         pending++;
         int version = generation;
+        long started = clock.ElapsedMilliseconds;
+        var original = key == "lost-package" && missedParcel.version == version && started < missedParcel.until
+            ? missedParcel.frame : null;
         try {
             await locator.WaitAsync();
             OpenCvSharp.Point? position, end = null;
             try {
                 if(IsDisposed || generation != version) return;
                 position = await Task.Run(() => Locator.Locate(bytes,key==null));
+                if(!position.HasValue && fallback != null && fallback != bytes)
+                    position = await Task.Run(() => Locator.Locate(fallback,true));
+                // Once we have the district, try the first notification again
+                // locally. A running player can have left the parcel by now.
+                if(position.HasValue && original != null) {
+                    var initial = await Task.Run(() => Locator.Locate(original,true));
+                    if(initial.HasValue && Distance(initial.Value,position.Value) <= 65) position = initial;
+                }
                 if(after != null) end = await Task.Run(() => Locator.Locate(after));
             } finally { locator.Release(); }
             if(IsDisposed || generation != version) return;
@@ -558,8 +606,21 @@ class Overlay : Form {
                 if(position.HasValue) web.CoreWebView2.PostWebMessageAsString($"position:map:{position.Value.X}:{position.Value.Y}");
                 return;
             }
-            if(!position.HasValue) { Report("Сбор пропущен · не распознана мини-карта"); return; }
+            if(!position.HasValue) {
+                // A parcel stays in the feed for about two seconds. Allow the
+                // next visible frame to retry if the first radar was obscured.
+                if(key == "lost-package") {
+                    if(original == null) missedParcel = (version,started+2500,bytes);
+                    notices.Remove(key);
+                }
+                Report("Сбор пропущен · не распознана мини-карта");
+                return;
+            }
             var pt = position.Value;
+            if(key == "lost-package") {
+                missedParcel = default;
+                if(original != null) key = "parcel-retry";
+            }
             if(after != null && (!end.HasValue || Math.Pow(pt.X-end.Value.X,2)+Math.Pow(pt.Y-end.Value.Y,2)>100)) {
                 Report("Нет подтверждения · изменилось положение");
                 return;

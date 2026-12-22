@@ -17,13 +17,25 @@ export function matchPickup(places: readonly Place[], category: string, x: numbe
   for (const place of places) {
     if (category === 'cache') {
       if (place.cat !== 'chest' || place.rawName !== 'Тайник на крыше') continue;
-    } else if (category === 'puzzle-reward') {
+    } else if (category === 'parcel-retry') {
+      // A late frame can confirm an existing parcel, never create a new one.
+      if (place.cat !== 'lost-package') continue;
+    } else if (category === 'small-reward') {
+      // Both a balloon and a small chest can grant +10 without an F prompt.
+      // Only accept a known target, with tighter bounds for indoor chests.
+      if (place.cat !== 'balloon' && place.cat !== 'chest') continue;
+    } else if (category === 'lock-reward') {
+      if (place.cat !== 'puzzle' || place.rawName !== 'Испытание с замком') continue;
+    } else if (category === 'task-reward' || category === 'puzzle-reward') {
       if (place.cat !== 'puzzle') continue;
     } else if (category === 'chest') {
       // Chests unlocked by a puzzle have one shared marker on the map.
       if (place.cat !== 'chest' && place.cat !== 'puzzle') continue;
-    } else if (category === 'interact') {
+    } else if (category === 'nearby' || category === 'interact') {
       if (place.category.group === 'city' && place.cat !== 'observation') continue;
+      // A food or dialogue prompt can be on top of a collectible. Keep the
+      // hint on the map, but require its own evidence to mark it collected.
+      if (category === 'interact' && ['chest', 'puzzle', 'lost-package', 'balloon'].includes(place.cat)) continue;
     } else if (place.cat !== category) continue;
     const d = Math.hypot(place.fx * 6144 - x, place.fy * 4096 - y);
     candidates.push([place, d]);
@@ -35,6 +47,8 @@ export function matchPickup(places: readonly Place[], category: string, x: numbe
   for (const [place, d] of candidates) {
     if (best && place !== best && !isTwin(best, place) && d < second) second = d;
   }
-  const limit = category === 'puzzle-reward' ? 45 : category === 'interact' ? 11 : 18;
+  const limit = category === 'puzzle-reward' ? 45 :
+    category === 'small-reward' && best?.cat === 'chest' ? 8 :
+    category === 'interact' || category === 'nearby' ? 11 : 18;
   return distance <= limit && second - distance >= (distance <= 3 ? 3 : 5) ? best : null;
 }

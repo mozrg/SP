@@ -69,8 +69,14 @@ const aliases = {};
 for (const row of places.slice()) {
   const [id, cat, x, y, name] = row;
   if (id < 50e12) continue;
-  const matches = places.filter(([old, type, fx, fy]) => old < 50e12 && cat === type &&
-    Math.hypot((fx-x)*6144, (fy-y)*4096) <= 8);
+  const matches = places.filter(([old, type, fx, fy]) => {
+    if (old >= 50e12) return false;
+    const distance = Math.hypot((fx-x)*6144, (fy-y)*4096);
+    // The rewards export includes the loot for each balloon as a chest.
+    // Require both the source number and the exact position to agree.
+    if (cat === 0 && type === 15) return id - 50e12 === old % 1e12 && distance < .5;
+    return cat === type && distance <= 8;
+  });
   if (matches.length !== 1) continue;
   const original = matches[0];
   if (name) original[4] = name;

@@ -1,0 +1,78 @@
+using System.IO;
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+static class ReplayTests {
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window,uint flags);
+
+    // Run explicitly on an interactive desktop. No real clicks or key presses.
+    public static void CheckMouse(Form overlay) {
+        var route = new OverlayMouse();
+        using var game = new Form();
+        var other = game.Handle;
+        var hwnd = overlay.Handle;
+        uint pid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+        void Check(IntPtr active,bool playing,bool alt,bool passes,bool restore = false) {
+            var target = route.Update(hwnd,active,pid,playing,alt);
+            if(target != (restore ? other : IntPtr.Zero)) throw new InvalidDataException("Unexpected focus target");
+            foreach(var y in new[]{12,overlay.ClientSize.Height/2}) {
+                var point = overlay.PointToScreen(new Point(overlay.ClientSize.Width/2,y));
+                var hit = WindowFromPoint(point);
+                if((hit == hwnd || GetAncestor(hit,2) == hwnd) == passes)
+                    throw new InvalidDataException($"Mouse hit test at {y}: game={playing}, alt={alt}, pass={passes}");
+            }
+        }
+        Check(other,false,false,false);
+        Check(other,true,false,true);
+        Check(other,true,true,false);
+        Check(hwnd,false,true,false);
+        Check(hwnd,false,false,true,true);
+        Check(other,true,false,true);
+        Check(other,true,true,false);
+        Check(other,false,false,false);
+        Check(hwnd,false,false,false);
+    }
+
+    public static void CheckRewards() {
+        var tracker = new RewardTracker();
+        var first = new byte[] {1};
+        var lockScreen = new byte[] {2};
+        var opened = new byte[] {3};
+        var moved = new byte[] {4};
+        void Check(long time,RewardSignals signals,string expected = null,byte[] location = null) {
+            var result = tracker.Read(signals,moved,time);
+            if(result.category != expected || result.mini != location)
+                throw new InvalidDataException($"Reward at {time}: expected {expected}, got {result.category}");
+        }
+
+        // Walk past, enter the lock screen, then open the same chest.
+        tracker.Observe("chest",first,87250);
+        Check(88000,RewardSignals.None);
+        tracker.Observe("chest",lockScreen,91750);
+        Check(92500,RewardSignals.None);
+        tracker.Observe("chest",opened,101750);
+        Check(103500,RewardSignals.Loot,"chest",opened);
+        Check(103900,RewardSignals.None);
+        Check(104000,RewardSignals.Loot | RewardSignals.TenReputation);
+        Check(104900,RewardSignals.Loot);
+        Check(107000,RewardSignals.None);
+        Check(108000,RewardSignals.Loot | RewardSignals.CompletedTask);
+        Check(108500,RewardSignals.Loot | RewardSignals.Banner,"task-reward",moved);
+        Check(108800,RewardSignals.Loot);
+
+        tracker.Observe("safe",first,316500);
+        Check(380500,RewardSignals.Banner);
+        Check(383000,RewardSignals.None);
+        Check(386000,RewardSignals.Loot,"lock-reward",moved);
+        tracker.Observe("chest",first,400000);
+        Check(413000,RewardSignals.Loot | RewardSignals.TenReputation,"small-reward",moved);
+        Check(413300,RewardSignals.Loot | RewardSignals.TenReputation);
+        tracker.Observe("chest",first,420000);
+        tracker.Reset();
+        Check(420500,RewardSignals.Loot);
+        Check(421000,RewardSignals.Parcel,"lost-package",moved);
+    }
+}

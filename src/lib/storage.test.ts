@@ -143,3 +143,16 @@ it('переносит обе версии одной загадки и сохр
   saveSnapshot(snapshot, storage, valid);
   expect(JSON.parse(storage.getItem(STORAGE_KEY)!).found).toEqual([800111033, 99]);
 });
+
+it('объединяет отметки и избранное для шаров и их прежних сундуков', () => {
+  const storage = new MemoryStorage();
+  const valid = new Set([300103, 16000000304003]);
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    found: [50000000300103, 300103, 50000000304003], favorites: [50000000300103],
+  }));
+  const snapshot = loadSnapshot(valid, storage);
+  expect([...snapshot.found]).toEqual([300103, 16000000304003]);
+  expect([...snapshot.favorites]).toEqual([300103]);
+  saveSnapshot(snapshot, storage, valid);
+  expect(JSON.parse(storage.getItem(STORAGE_KEY)!).found).toEqual([300103, 16000000304003]);
+});

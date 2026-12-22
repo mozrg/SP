@@ -49,30 +49,36 @@ static class Prompt {
         } finally { image.UnlockBits(data); }
     }
 
-    // The icon is stationary even when the name scrolls out of the reward row.
-    public static bool Parcel(Bitmap feed) {
+    static readonly Mat ten = Strokes(37,25,"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgDgAAAwMYAAA4GMAAAMGHAAAGDBgAADBgwAABgwYASAwYMAIAYMGADAMGDABgGDhAAYDAxgAEBgcgADBwHwAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+
+    // Item names scroll, the icons and quantities stay in their columns.
+    public static RewardSignals Feed(Bitmap feed) {
         using var view = Gray(feed,290,300);
-        return Score(view,new Rect(16,0,60,300),parcel,out _) > .69;
+        var column = new Rect(16,0,60,300);
+        var flags = Score(view,column,parcel,out _) > .69 ? RewardSignals.Parcel : RewardSignals.None;
+        double money = Score(view,column,coins,out int coinY);
+        if(money < .70) return flags;
+        if(coinY <= 33 && money > .76) flags |= RewardSignals.Search;
+        if(Score(view,column,repIcon,out int repY) < .74 || repY-coinY < 34) return flags;
+        flags |= RewardSignals.Loot;
+        if(Math.Abs(repY-coinY-126) <= 5 && Score(view,new Rect(160,repY,70,32),ten,out _) > .77)
+            flags |= RewardSignals.TenReputation;
+        return flags;
     }
 
-    public static bool SearchLoot(Bitmap feed) {
-        using var view = Gray(feed,290,300);
-        return Score(view,new Rect(16,0,60,65),coins,out _) > .76;
-    }
-
-    public static bool StreetReward(Bitmap receipt, Bitmap feed, Bitmap objective) {
+    public static double Banner(Bitmap receipt) {
         using var message = Gray(receipt,130,54);
-        if(Score(message,new Rect(0,0,130,54),banner,out _) < .56) return false;
-        using var list = Gray(feed,290,300);
-        if(Score(list,new Rect(16,0,60,300),repIcon,out _) < .74) return false;
+        return Score(message,new Rect(0,0,130,54),banner,out _);
+    }
+
+    public static RewardSignals Objective(Bitmap objective) {
         using var task = Gray(objective,235,66);
-        return Score(task,new Rect(0,0,62,66),check,out _) > .55 &&
-               Score(task,new Rect(39,0,196,66),street,out _) > .50;
+        if(Score(task,new Rect(0,0,62,66),check,out _) <= .55) return RewardSignals.None;
+        return Score(task,new Rect(39,0,196,66),street,out _) > .50
+            ? RewardSignals.Puzzle : RewardSignals.CompletedTask;
     }
 
-    public static bool PuzzleReward(Bitmap receipt,Bitmap reputation) {
-        using var message = Gray(receipt,130,54);
-        if(Score(message,new Rect(0,0,130,54),banner,out _) < .58) return false;
+    public static bool PuzzleReward(Bitmap reputation) {
         using var repView = Gray(reputation,184,60);
         return Score(repView,new Rect(0,0,184,60),rep,out _) > .60;
     }

@@ -44,6 +44,15 @@ import {
 } from './components/Sidebar';
 import { TopBar, type GroupStat } from './components/TopBar';
 
+const REWARD_NAMES: Record<string, string> = {
+  'parcel-retry': 'потерянная посылка',
+  'small-reward': 'шар или сундук',
+  'task-reward': 'завершённое задание',
+  'lock-reward': 'сейф',
+  'puzzle-reward': 'головоломка',
+  cache: 'тайник',
+};
+
 function makeCatalog(extra: RawPlaceRow[]) {
   const CATALOG = buildCatalog(mergeDiscoveries(rawPlaces as RawPlaceRow[], extra));
   const PLACE_BY_ID = new Map<number, Place>(CATALOG.map((place) => [place.id, place]));
@@ -214,7 +223,7 @@ export default function App() {
       if (action === 'ui') return;
       if (action === 'position') {
         const nearby = matchPickup(CATALOG, 'lost-package', Number(x), Number(y))
-          ?? matchPickup(CATALOG, 'interact', Number(x), Number(y));
+          ?? matchPickup(CATALOG, 'nearby', Number(x), Number(y));
         window.dispatchEvent(new CustomEvent('atlas-position', {
           detail: { x: Number(x), y: Number(y), near: nearby?.id ?? null },
         }));
@@ -239,9 +248,10 @@ export default function App() {
       }
       if (!place || found.has(place.id)) {
         if (place) return;
+        const label = REWARD_NAMES[category] ?? CATEGORIES.find(item => item.key === category)?.singular ?? 'награда';
         bridge.postMessage(category === 'interact'
           ? `status:Действие без отметки (${x}, ${y})`
-          : `status:Нет однозначной точки рядом · ${category} (${x}, ${y})`);
+          : `status:Нет однозначной точки рядом · ${label} (${x}, ${y})`);
         return;
       }
       const id = place.id;

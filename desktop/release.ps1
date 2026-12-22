@@ -1,5 +1,5 @@
 # Run from the repository root in PowerShell 7 under the release owner's account.
-param([Parameter(Mandatory)][version]$Version)
+param([Parameter(Mandatory)][version]$Version, [switch]$LocalOnly)
 $ErrorActionPreference = 'Stop'
 if ($Version.Build -lt 0 -or $Version.Revision -gt 0) { throw 'Expected major.minor.patch' }
 $number = $Version.ToString(3)
@@ -36,6 +36,10 @@ $key.Dispose()
 $manifest = Join-Path $work 'version.txt'
 Set-Content $manifest @($assembly,$hash,[Convert]::ToBase64String($signature)) -Encoding ascii
 Test-SilverniaBuild ('--test-update "' + $work.FullName + '"')
+if ($LocalOnly) {
+    Write-Output "Validated local build $assembly $hash at $zip"
+    return
+}
 Copy-Item $zip public/downloads/ -Force
 Copy-Item $manifest public/downloads/ -Force
 # Compatibility with the 1.1.0 client that reads the first two lines.
