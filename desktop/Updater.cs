@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 // directory may become visible to the launcher, never a partial download.
 static class Updater {
     const string Root = "https://sp-eight-alpha.vercel.app/downloads/";
+    const string GitHub = "https://github.com/mozrg/SP/releases/latest/download/";
     const string Archive = "Silvernia-Windows-x64.zip";
     const string Manifest = "version.txt";
     const string Program = "Silvernia.exe";
@@ -59,7 +60,14 @@ static class Updater {
             if(AssemblyName.GetAssemblyName(Path.Combine(stage,Program)).Version != release.Number)
                 throw new InvalidDataException("version");
             File.WriteAllText(Path.Combine(stage,Manifest),manifest);
-            Directory.Move(stage,destination);
+            // A scanner can briefly hold files after extraction on Windows.
+            for(int attempt=0;;attempt++) {
+                try { Directory.Move(stage,destination); break; }
+                catch(Exception e) when((e is IOException || e is UnauthorizedAccessException)
+                    && attempt < 5 && !Directory.Exists(destination)) {
+                    System.Threading.Thread.Sleep(200 << attempt);
+                }
+            }
             return destination;
         } finally {
             if(Directory.Exists(stage)) Directory.Delete(stage,true);
@@ -99,39 +107,60 @@ static class Updater {
     }
 
     public static async Task Check(Action<string> notify) {
-        try {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect=false, UseCookies=false }) {
-                MaxResponseContentBufferSize=4096, Timeout=TimeSpan.FromSeconds(20)
-            };
-            var text = await client.GetStringAsync(Root+Manifest);
-            var release = new Release(text);
-            if(release.Number<=Current || Directory.Exists(Path.Combine(Home,release.Number.ToString()))) return;
-            Directory.CreateDirectory(Home);
-            var temp = Path.Combine(Home,Guid.NewGuid().ToString("N")+".download");
-            using var file = new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,
-                81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
-            using var response = await client.GetAsync(Root+Archive,HttpCompletionOption.ResponseHeadersRead);
-            response.EnsureSuccessStatusCode();
-            const long limit = 100L*1024*1024;
-            if(response.Content.Headers.ContentLength>limit) throw new InvalidDataException("size");
-            using var stream = await response.Content.ReadAsStreamAsync();
-            var buffer = new byte[81920];
-            using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(8));
-            using var abort = timeout.Token.Register(stream.Dispose);
-            int read;
-            while((read=await stream.ReadAsync(buffer,0,buffer.Length,timeout.Token))>0) {
-                if(file.Position+read>limit) throw new InvalidDataException("size");
-                await file.WriteAsync(buffer,0,read);
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        bool failed = true, invalid = false;
+        foreach(var source in new[]{GitHub,Root}) {
+            try {
+                var result = await FromSource(source,Home,Current);
+                failed = false;
+                if(result == null) continue;
+                notify(result);
+                return;
+            } catch(Exception e) {
+                Debug.WriteLine(e.Message);
+                invalid |= e is InvalidDataException || e is CryptographicException;
             }
-            file.Position=0;
-            await Task.Run(()=>Install(Home,text,file));
-            notify("Версия "+release.Number.ToString(3)+" готова к следующему запуску");
-        } catch(Exception e) {
-            Debug.WriteLine(e.Message);
-            if(e is InvalidDataException || e is CryptographicException)
-                notify("Обновление не прошло проверку. Сохранена текущая версия");
         }
+        if(invalid) notify("Обновление не прошло проверку. Сохранена текущая версия");
+        else if(failed) notify("Не удалось проверить обновления. Повтор при следующем запуске");
+        else notify("Установлена актуальная версия "+Current.ToString(3));
+    }
+
+    static async Task<string> FromSource(string source,string home,Version current) {
+        using var client = new HttpClient(new HttpClientHandler {
+            AllowAutoRedirect=source == GitHub, MaxAutomaticRedirections=5, UseCookies=false
+        }) {
+            MaxResponseContentBufferSize=4096, Timeout=TimeSpan.FromSeconds(20)
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Silvernia/"+Current.ToString(3));
+        var text = await client.GetStringAsync(source+Manifest);
+        var release = new Release(text);
+        if(release.Number<=current) return null;
+        string destination = Path.Combine(home,release.Number.ToString());
+        string ready = "Версия "+release.Number.ToString(3)+" готова к следующему запуску";
+        if(Directory.Exists(destination))
+            return File.Exists(Path.Combine(destination,"starting")) || !File.Exists(Path.Combine(destination,Program))
+                ? "Новая версия не запустилась. Скачайте архив со страницы релизов" : ready;
+        Directory.CreateDirectory(home);
+        var temp = Path.Combine(home,Guid.NewGuid().ToString("N")+".download");
+        using var file = new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,
+            81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        using var response = await client.GetAsync(source+Archive,HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        const long limit = 100L*1024*1024;
+        if(response.Content.Headers.ContentLength>limit) throw new InvalidDataException("size");
+        using var stream = await response.Content.ReadAsStreamAsync();
+        var buffer = new byte[81920];
+        using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(8));
+        using var abort = timeout.Token.Register(stream.Dispose);
+        int read;
+        while((read=await stream.ReadAsync(buffer,0,buffer.Length,timeout.Token))>0) {
+            if(file.Position+read>limit) throw new InvalidDataException("size");
+            await file.WriteAsync(buffer,0,read);
+        }
+        file.Position=0;
+        await Task.Run(()=>Install(home,text,file));
+        return ready;
     }
 
     public static void Test(string folder) {
