@@ -245,7 +245,7 @@ export function MapView({
   const selectedDistrictRef = useRef<DistrictId | null>(selectedDistrictId);
   const districtLayersRef = useRef<Map<DistrictId, L.Polygon>>(new Map());
   const districtLabelsRef = useRef<Map<DistrictId, L.Marker>>(new Map());
-  const locationPinMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+  const locationPinMarkersRef = useRef<Map<string, L.Marker[]>>(new Map());
   const districtGroupRef = useRef<L.LayerGroup | null>(null);
   const districtLabelsGroupRef = useRef<L.LayerGroup | null>(null);
   const districtMaskRef = useRef<L.Polygon | null>(null);
@@ -879,7 +879,7 @@ export function MapView({
     layerRef.current = L.layerGroup().addTo(map);
     floorLayerGroupRef.current = L.layerGroup().addTo(map);
     const locPins = L.layerGroup().addTo(map);
-    const locPinMap = new Map<string, L.Marker>();
+    const locPinMap = new Map<string, L.Marker[]>();
     for (const loc of LOCATIONS) {
       const countText = loc.floors.length > 1 ? String(loc.floors.length) : '';
       const glyph = loc.kind === 'sewer'
@@ -887,30 +887,36 @@ export function MapView({
         : `<span class="loc-pin__glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg>${countText}</span>`;
       const pinW = loc.kind === 'sewer' ? 28 : countText ? 30 : 24;
       const pinH = loc.kind === 'sewer' ? 28 : 24;
-      const marker = L.marker(placeToLatLng(loc), {
-        pane: 'floorMarkersPane',
-        icon: L.divIcon({
-          className: `loc-pin loc-pin--${loc.kind}`,
-          html: glyph,
-          iconSize: L.point(pinW, pinH),
-          iconAnchor: L.point(pinW / 2, pinH / 2),
-        }),
-        title: loc.name,
-        alt: loc.name,
-        bubblingMouseEvents: false,
-      });
       const floorHint = loc.kind === 'sewer'
         ? `${loc.floors.length} ${t('levelShort')} · ${loc.points.length} ${t('markersWord')}`
         : `${loc.floors.length} ${t('floorShort')}`;
-      marker.bindTooltip(`${escapeHtml(loc.name)} · ${floorHint}`, {
-        direction: 'top',
-        offset: L.point(0, -12),
-        opacity: 1,
-        className: 'atlas-tooltip',
-      });
-      marker.on('click', () => openLocationFloor(loc));
-      marker.addTo(locPins);
-      locPinMap.set(loc.id, marker);
+      const coords = loc.entrances && loc.entrances.length > 0
+        ? loc.entrances
+        : ([[loc.fx, loc.fy]] as Array<[number, number]>);
+      const markers: L.Marker[] = [];
+      for (const [efx, efy] of coords) {
+        const marker = L.marker(placeToLatLng({ fx: efx, fy: efy }), {
+          pane: 'floorMarkersPane',
+          icon: L.divIcon({
+            className: `loc-pin loc-pin--${loc.kind}`,
+            html: glyph,
+            iconSize: L.point(pinW, pinH),
+            iconAnchor: L.point(pinW / 2, pinH / 2),
+          }),
+          alt: loc.name,
+          bubblingMouseEvents: false,
+        });
+        marker.bindTooltip(`${escapeHtml(loc.name)} · ${floorHint}`, {
+          direction: 'top',
+          offset: L.point(0, -12),
+          opacity: 1,
+          className: 'atlas-tooltip',
+        });
+        marker.on('click', () => openLocationFloor(loc));
+        marker.addTo(locPins);
+        markers.push(marker);
+      }
+      locPinMap.set(loc.id, markers);
     }
     locationPinsGroupRef.current = locPins;
     locationPinMarkersRef.current = locPinMap;
@@ -1380,8 +1386,8 @@ export function MapView({
   // ── 6c. Живые счётчики канализаций и фильтрация входов по району ──────────
   useEffect(() => {
     for (const loc of LOCATIONS) {
-      const marker = locationPinMarkersRef.current.get(loc.id);
-      if (!marker) continue;
+      const markers = locationPinMarkersRef.current.get(loc.id);
+      if (!markers || markers.length === 0) continue;
       const hiddenByDistrict = Boolean(
         restrictDistrictId && LOCATION_DISTRICT_ID[loc.id] !== restrictDistrictId,
       );
@@ -1397,23 +1403,28 @@ export function MapView({
           remaining > 0
             ? `<span class="loc-pin__count loc-pin__count--todo">${remaining}</span>`
             : `<span class="loc-pin__count loc-pin__count--done">✓</span>`;
-        marker.setIcon(
-          L.divIcon({
-            className: `loc-pin loc-pin--sewer${hiddenByDistrict ? ' is-hidden' : ''}`,
-            html: `<span class="loc-pin__glyph loc-pin__glyph--img"><img src="${assetUrl('icons/sewer.webp')}" alt="" draggable="false" />${badgeHtml}</span>`,
-            iconSize: L.point(28, 28),
-            iconAnchor: L.point(14, 14),
-          }),
-        );
         const progress = t('sewerProgress', {
           found: foundCnt,
           total: loc.points.length,
           chests: chestCnt,
         });
-        marker.setTooltipContent(`${escapeHtml(loc.name)} · ${escapeHtml(progress)}`);
+        const tip = `${escapeHtml(loc.name)} · ${escapeHtml(progress)}`;
+        for (const marker of markers) {
+          marker.setIcon(
+            L.divIcon({
+              className: `loc-pin loc-pin--sewer${hiddenByDistrict ? ' is-hidden' : ''}`,
+              html: `<span class="loc-pin__glyph loc-pin__glyph--img"><img src="${assetUrl('icons/sewer.webp')}" alt="" draggable="false" />${badgeHtml}</span>`,
+              iconSize: L.point(28, 28),
+              iconAnchor: L.point(14, 14),
+            }),
+          );
+          marker.setTooltipContent(tip);
+        }
       } else {
-        const el = marker.getElement();
-        if (el) el.classList.toggle('is-hidden', hiddenByDistrict);
+        for (const marker of markers) {
+          const el = marker.getElement();
+          if (el) el.classList.toggle('is-hidden', hiddenByDistrict);
+        }
       }
     }
   }, [indoorFound, restrictDistrictId, lang, t]);

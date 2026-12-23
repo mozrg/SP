@@ -27,6 +27,8 @@ export interface IndoorLocation {
   quarter: string;
   fx: number;
   fy: number;
+  /** Все уличные входы в канализацию (если их несколько). */
+  entrances?: Array<[number, number]>;
   floors: FloorLayer[];
   points: IndoorPoint[];
 }

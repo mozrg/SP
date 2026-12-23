@@ -11,7 +11,7 @@
 **アトラス (Atlas)** は『Silver Palace』向けの非公式シルバーニア対話型マップ＆軽量 Windows (x64) オーバーレイです。40 Hz リアルタイムレーダー追跡、収集物の自動マーク、屋内・下水道フロアマップ、**5言語 UI** に対応しています。
 
 <p align="center">
-  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Windows インストーラーをダウンロード (v1.0.2 · EXE)</strong></a>
+  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Windows インストーラーをダウンロード (v1.0.3 · EXE)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip">📦 ポータブル ZIP</a>
   &nbsp;·&nbsp;
@@ -51,7 +51,7 @@
 
 | 屋内・下水道フロアマップ | ダウンロード画面 |
 | --- | --- |
-| ![下水道フロアマップ](preview-floors.jpg) | ![アトラス v1.0.2 ダウンロード](preview-downloads.jpg) |
+| ![下水道フロアマップ](preview-floors.jpg) | ![アトラス v1.0.3 ダウンロード](preview-downloads.jpg) |
 
 | Windows インストーラー（5言語） | モバイル表示 |
 | :---: | :---: |

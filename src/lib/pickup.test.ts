@@ -355,9 +355,17 @@ test('strips rich-text tags from documents, disambiguates twin balcony chests, p
     ).toBe(catCommission.id);
   }
 
-  // 4. South Church Quarter exposes sewer-south-church-quarter with its 6 underground chests (4 Basic + 2 Fine).
+  // 4. South Church Quarter exposes sewer-south-church-quarter with its 6 underground chests (4 Basic + 2 Fine)
+  //    and exact real street entrances (4281, 2281) & (3939, 2430), plus indoor combination safes match lock-reward!
   const scSewers = getDistrictSewers('south-church');
   expect(scSewers.map((s) => s.id)).toContain('sewer-south-church-quarter');
   const scSewerChests = scSewers[0].points.filter((pt) => pt.cat === 'chest');
   expect(scSewerChests.length).toBe(6);
+  expect(scSewers[0].entrances?.length).toBe(2);
+  expect(Math.round(scSewers[0].fx * 6144)).toBe(4281);
+  expect(Math.round(scSewers[0].fy * 4096)).toBe(2281);
+  const safeChest = scSewers[0].points.find((pt) => pt.id === 'sewer-south-church-quarter:109075')!;
+  expect(
+    matchIndoorPickup(scSewers[0].points, 'lock-reward', safeChest.fx * 6144 + 4, safeChest.fy * 4096 - 3, '11701')?.id,
+  ).toBe(safeChest.id);
 });

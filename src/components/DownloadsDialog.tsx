@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useI18n, type Lang } from '../lib/i18n';
 
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.0.3';
 
 const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
@@ -38,6 +38,48 @@ const ghExe = (tag: string) =>
 const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`;
 
 const LOCALIZED_RELEASES: Record<string, Record<Lang, { name: string; notes: string[] }>> = {
+  'v1.0.3': {
+    ru: {
+      name: 'Атлас 1.0.3 · Стабильный радар в помещениях и точные входы в канализации',
+      notes: [
+        'Исправлено расположение всех 11 уличных входов в 4 канализации по точным игровым координатам (включая оба входа в канализацию Южного церковного квартала у «Клиники на углу») и убран дублирующий системный тултип.',
+        'Полностью переработан радар в помещениях и канализациях: расширено кольцо анализа до всего радиуса миникарты, добавлена честная нулевая маска иконок, поэтапное удержание позиции и защита от перескоков на соседние здания (например, в «Клинику на углу»).',
+        'Устранено отключение быстрого уличного трекера на серых крышах и площадях (например, в Квадрик Эмпориуме), а в канализациях теперь автоматически засчитываются сейфы с кодовым замком.',
+      ],
+    },
+    en: {
+      name: 'Atlas 1.0.3 · Rock-Solid Indoor Radar & Exact Sewer Entrances',
+      notes: [
+        'Fixed all 11 street-level sewer entrances across all 4 sewers using exact game coordinates (instead of floorplan centroids) and removed the duplicate native browser tooltip.',
+        'Upgraded indoor & sewer tracking: full-rim minimap matching, true zero-weight HUD icon masking, tight-first continuity tracking, and 5-frame location hysteresis preventing hijacks to nearby buildings.',
+        'Kept fast outdoor tracking active over grey rooftops (such as Quadric Emporium), and fixed indoor safe combination locks marking sewer chests automatically.',
+      ],
+    },
+    zh: {
+      name: '阿特拉斯 1.0.3 · 稳定室内雷达与精准下水道入口坐标',
+      notes: [
+        '按游戏真实坐标修正全部 4 座下水道的 11 个地面出入口，并移除重复的系统悬停提示。',
+        '全面升级室内与下水道定位雷达：全边缘小地图匹配、零权重图标屏蔽、连续紧窗口跟踪与跨建筑防误跳保护。',
+        '修复灰色屋顶与广场区域误关室外快速追踪的问题，并支持下水道内密码保险箱自动标记。',
+      ],
+    },
+    ja: {
+      name: 'アトラス 1.0.3 · 屋内レーダー大幅安定化＆正確な下水道入口',
+      notes: [
+        '4つの下水道すべての地上入口（全11か所）を正確なゲーム座標に修正し、重複ツールチップを除去。',
+        '屋内・下水道トラッキングを刷新：外周フルリング一致、アイコン完全マスク、狭域優先追従、別建物への誤切替防止を実装。',
+        '灰色の屋根上での屋外高速追従の停止を解消し、下水道内のダイヤル金庫も自動チェックに対応。',
+      ],
+    },
+    ko: {
+      name: '아틀라스 1.0.3 · 실내 레이더 안정화 및 정확한 하수도 입구',
+      notes: [
+        '4개 하수도의 실제 지상 출입구 11곳을 정확한 게임 좌표로 수정하고 중복 툴팁을 제거했습니다.',
+        '실내·하수도 추적 엔진 개선: 외곽 전체 링 매칭, 아이콘 제로 가중치 마스킹, 연속 추적 및 인접 건물 오이동 방지 적용.',
+        '회색 지붕 위에서도 야외 고속 추적이 유지되도록 수정하고, 하수도 내부 금고 자동 표시를 지원합니다.',
+      ],
+    },
+  },
   'v1.0.2': {
     ru: {
       name: 'Атлас 1.0.2 · Чистые документы, подземелья районов и умные награды',
@@ -178,15 +220,27 @@ const LOCALIZED_RELEASES: Record<string, Record<Lang, { name: string; notes: str
 
 const FALLBACK_RELEASES: ReleaseEntry[] = [
   {
+    tag: 'v1.0.3',
+    version: '1.0.3',
+    name: LOCALIZED_RELEASES['v1.0.3'].ru.name,
+    publishedAt: '2026-12-23T19:00:00Z',
+    sizeBytes: 37860000,
+    downloadUrl: FAST_LATEST_URL,
+    installerUrl: ghExe('v1.0.3'),
+    installerSizeBytes: 38030000,
+    mirrorUrl: ghZip('v1.0.3'),
+    releaseUrl: ghTag('v1.0.3'),
+    notes: LOCALIZED_RELEASES['v1.0.3'].ru.notes,
+  },
+  {
     tag: 'v1.0.2',
     version: '1.0.2',
     name: LOCALIZED_RELEASES['v1.0.2'].ru.name,
     publishedAt: '2026-12-23T18:10:00Z',
-    sizeBytes: 37850000,
-    downloadUrl: FAST_LATEST_URL,
+    sizeBytes: 37857167,
+    downloadUrl: ghZip('v1.0.2'),
     installerUrl: ghExe('v1.0.2'),
-    installerSizeBytes: 38020000,
-    mirrorUrl: ghZip('v1.0.2'),
+    installerSizeBytes: 38024704,
     releaseUrl: ghTag('v1.0.2'),
     notes: LOCALIZED_RELEASES['v1.0.2'].ru.notes,
   },

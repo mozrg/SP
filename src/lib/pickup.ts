@@ -318,7 +318,7 @@ function findIndoorMatch(
     } else if (category === 'small-reward') {
       if (pt.cat !== 'chest') continue;
     } else if (category === 'puzzle-reward' || category === 'lock-reward') {
-      if (pt.cat !== 'puzzle') continue;
+      if (pt.cat !== 'puzzle' && pt.cat !== 'chest') continue;
     } else if (category === 'task-reward' || category === 'banner-challenge') {
       if (pt.cat !== 'puzzle' && pt.cat !== 'boss') continue;
     } else if (category === 'task-chest') {
