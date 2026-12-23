@@ -11,6 +11,7 @@ import {
   Radio,
   RefreshCw,
   RotateCw,
+  Settings,
   X,
 } from 'lucide-react';
 import {
@@ -26,6 +27,8 @@ import {
   type HotkeyAction,
   type HotkeyMap,
 } from '../lib/hotkeys';
+import { hotkeyLabel, translateOverlayStatus, useI18n } from '../lib/i18n';
+import { SettingsDialog } from './SettingsDialog';
 import '../styles/update.css';
 
 const bridge = (window as Window & { chrome?: { webview?: EventTarget & {
@@ -82,10 +85,12 @@ function formatMb(bytes: number): string {
 }
 
 export function DesktopBar() {
+  const { lang, t } = useI18n();
   const [status, setStatus] = useState('Ожидание игры');
   const [history, setHistory] = useState<string[]>([]);
   const [version, setVersion] = useState('');
   const [panel, setPanel] = useState<'help' | 'keys' | 'log'>();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [hotkeys, setHotkeys] = useState<HotkeyMap>(() => loadHotkeys());
   const [recording, setRecording] = useState<HotkeyAction | null>(null);
   const [update, setUpdate] = useState<UpdateInfo>(INITIAL_UPDATE);
@@ -265,12 +270,12 @@ export function DesktopBar() {
   const progressText = (() => {
     if (update.phase === 'downloading') {
       return update.total > 0
-        ? `Загрузка (${formatMb(update.received)} / ${formatMb(update.total)} МБ)`
-        : 'Загрузка архива…';
+        ? t('updateDownload', { got: formatMb(update.received), total: formatMb(update.total) })
+        : t('updateDownloading');
     }
-    if (update.phase === 'verifying') return 'Проверка подписи и целостности…';
-    if (update.phase === 'extracting') return 'Распаковка обновления…';
-    if (update.phase === 'installed') return 'Обновление установлено · перезапуск…';
+    if (update.phase === 'verifying') return t('updateVerifying');
+    if (update.phase === 'extracting') return t('updateExtracting');
+    if (update.phase === 'installed') return t('updateInstalledRestart');
     return '';
   })();
 
@@ -284,23 +289,26 @@ export function DesktopBar() {
   };
 
   const actions = [
-    ['Горячие клавиши', Keyboard, () => setPanel('keys')],
-    ['Справка', CircleHelp, () => setPanel('help')],
-    ['Свернуть', Minus, () => command('min')],
-    ['Изменить размер', Maximize, () => command('size')],
-    ['Закрыть', X, () => command('close')],
+    [t('settings'), Settings, () => setSettingsOpen(true)],
+    [t('hotkeysTitle'), Keyboard, () => setPanel('keys')],
+    [t('helpTitle'), CircleHelp, () => setPanel('help')],
+    [t('minimize'), Minus, () => command('min')],
+    [t('maximize'), Maximize, () => command('size')],
+    [t('close'), X, () => command('close')],
   ] as const;
+
+  const displayStatus = translateOverlayStatus(status, lang);
 
   return <>
     <div className="window-tools">
       {actions.map(([title, Icon, onClick]) =>
-        <button key={title} aria-label={title} title={title} onClick={onClick}><Icon size={16}/></button>)}
+        <button key={title} aria-label={title} title={title} onClick={onClick}><Icon size={15}/></button>)}
     </div>
     <div className="watch">
-      <button aria-pressed={active} onClick={() => command('auto')} title="Автоматические отметки">
-        <Radio size={16}/> Авто
+      <button aria-pressed={active} onClick={() => command('auto')} title={t('autoTitle')}>
+        <Radio size={16}/> {t('auto')}
       </button>
-      <span>{status}</span>
+      <span>{displayStatus}</span>
       <button
         type="button"
         className={updateButton.cls}
@@ -311,10 +319,19 @@ export function DesktopBar() {
         {updateButton.icon}
         {updateButton.label && <span>{updateButton.label}</span>}
       </button>
-      <button className="ledger" onClick={() => setPanel('log')} title="Журнал событий">
-        <BookOpen size={15}/><span>{history[0]?.slice(11) || 'Журнал'}</span>
+      <button className="ledger" onClick={() => setPanel('log')} title={t('logTitle')}>
+        <BookOpen size={15}/><span>{history[0]?.slice(11) || t('logShort')}</span>
       </button>
     </div>
+
+    <SettingsDialog
+      open={settingsOpen}
+      onClose={() => setSettingsOpen(false)}
+      version={version}
+      isOverlay
+      onOpenHotkeys={() => setPanel('keys')}
+      onCheckUpdates={() => command('update-check')}
+    />
 
     <dialog
       className={`game-dialog ${panel === 'keys' ? 'game-dialog--keys' : ''}`}
@@ -326,16 +343,16 @@ export function DesktopBar() {
     >
       <header>
         {panel === 'log'
-          ? 'Журнал событий'
+          ? t('logTitle')
           : panel === 'keys'
-            ? 'Горячие клавиши'
-            : 'Атлас · ' + version}
-        <button aria-label="Закрыть панель" onClick={() => modal.current?.close()}><X size={18}/></button>
+            ? t('hotkeysTitle')
+            : `${t('appName')} · ${version}`}
+        <button aria-label={t('close')} onClick={() => modal.current?.close()}><X size={18}/></button>
       </header>
       {panel === 'log' ? history.map((line,i) => <p key={i}><time>{line.slice(0,8)}</time>{line.slice(11)}</p>) : panel === 'keys' ? (
         <div className="sp-hotkeys">
           <p className="sp-hotkeys__hint">
-            Клавиши работают в игре даже когда окно Атласа не в фокусе. Включите «Без {hotkeys.interact.label}», чтобы нажимать клавишу напрямую без удержания {hotkeys.interact.label}.
+            {t('hotkeysHint', { key: hotkeys.interact.label })}
           </p>
           {HOTKEY_META.map((item) => {
             const isRec = recording === item.action;
@@ -343,37 +360,32 @@ export function DesktopBar() {
             const noAlt = Boolean(combo.withoutAlt);
             return (
               <div className={`sp-hotkeys__row ${isRec ? 'is-recording' : ''}`} key={item.action}>
-                <span>{item.label}</span>
+                <span>{hotkeyLabel(item.action, lang)}</span>
                 <div className="sp-hotkeys__controls">
-                  {!item.desktopOnly && (
+                  {item.supportsNoAlt && (
                     <button
                       type="button"
                       className={`sp-hotkeys__noalt ${noAlt ? 'is-on' : ''}`}
                       aria-pressed={noAlt}
                       onClick={() => toggleWithoutAlt(item.action)}
-                      title={
-                        noAlt
-                          ? `Срабатывает в игре напрямую, без удержания ${hotkeys.interact.label}`
-                          : `Срабатывает в игре с зажатой ${hotkeys.interact.label} — нажмите, чтобы разрешить без ${hotkeys.interact.label}`
-                      }
+                      title={t('withoutKey', { key: hotkeys.interact.label })}
                     >
-                      Без {hotkeys.interact.label}
+                      {t('withoutKey', { key: hotkeys.interact.label })}
                     </button>
                   )}
                   <button
                     type="button"
                     className={`sp-hotkeys__key ${isRec ? 'is-recording' : ''}`}
                     onClick={() => setRecording(isRec ? null : item.action)}
-                    title="Нажмите, чтобы изменить сочетание"
                   >
-                    {isRec ? 'Нажмите…' : combo.label}
+                    {isRec ? t('pressAnyKey') : combo.label}
                   </button>
                 </div>
               </div>
             );
           })}
           <div className="sp-hotkeys__foot">
-            <span className="sp-hotkeys__esc">Esc — отмена записи</span>
+            <span className="sp-hotkeys__esc">{t('escCancel')}</span>
             <button
               type="button"
               className="sp-hotkeys__reset"
@@ -382,18 +394,32 @@ export function DesktopBar() {
                 saveHotkeys({ ...DEFAULT_HOTKEYS });
               }}
             >
-              Сбросить по умолчанию
+              {t('resetDefaults')}
             </button>
           </div>
         </div>
       ) : <>
-        <p>При запуске Атлас проверяет обновления, показывает прогресс установки и сам перезапускается в новую версию. Прогресс хранится на этом компьютере.</p>
-        <p>Оставьте мини-карту и награды видимыми. Стрелка следует за персонажем, пока вы не перетащите карту. Кнопка с прицелом возвращает слежение.</p>
-        <p>«Авто» включает распознавание. Нажмите на последнее событие, чтобы открыть журнал. Ошибочную отметку можно снять в карточке места.</p>
-        <p><b>{hotkeys.interact.label}</b>Удерживайте в игре, чтобы пользоваться картой. Отпустите, чтобы вернуть управление камере.</p>
-        <p><b>{hotkeys.toggle.label}</b>Скрыть или вернуть Атлас</p>
-        <p><b>{hotkeys.mark.label}</b>Отметить выбранное место</p>
-        <p>Перетаскивайте окно за заголовок. Двойной щелчок меняет размер.</p>
+        <p><b>{t('ovHelp1Title')}</b>{t('ovHelp1Text', { interact: hotkeys.interact.label })}</p>
+        <p><b>{t('ovHelp2Title')}</b>{t('ovHelp2Text', { mark: hotkeys.mark.label })}</p>
+        <p><b>{t('ovHelp3Title')}</b>{t('ovHelp3Text')}</p>
+        <p><b>{hotkeys.toggle.label}</b>{hotkeyLabel('toggle', lang)}</p>
+        <div className="sp-settings__actions" style={{ marginTop: 10 }}>
+          <button type="button" className="sp-settings__action-btn" onClick={() => setPanel('keys')}>
+            <Keyboard size={14} aria-hidden="true" />
+            <span>{t('ovHelpOpenKeys')}</span>
+          </button>
+          <button
+            type="button"
+            className="sp-settings__action-btn"
+            onClick={() => {
+              modal.current?.close();
+              setSettingsOpen(true);
+            }}
+          >
+            <Settings size={14} aria-hidden="true" />
+            <span>{t('ovHelpOpenSettings')}</span>
+          </button>
+        </div>
       </>}
     </dialog>
 

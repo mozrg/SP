@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, CircleHelp, Download, RotateCcw } from 'lucide-react';
-import { formatCount, formatPercent, pluralRu } from '../lib/atlas';
+import { ChevronDown, CircleHelp, Download, Globe, RotateCcw } from 'lucide-react';
+import { formatCount, formatPercent } from '../lib/atlas';
+import { LANGUAGES, useI18n } from '../lib/i18n';
 import '../styles/download.css';
 import { SilverPalaceCrest } from './SilverPalaceCrest';
 import { APP_VERSION } from './DownloadsDialog';
@@ -21,6 +22,7 @@ interface TopBarProps {
   onResetProgress: () => void;
   onOpenHelp: () => void;
   onOpenDownloads: () => void;
+  onOpenSettings: () => void;
   onHome: () => void;
 }
 
@@ -33,8 +35,11 @@ export function TopBar({
   onResetProgress,
   onOpenHelp,
   onOpenDownloads,
+  onOpenSettings,
   onHome,
 }: TopBarProps) {
+  const { lang, t } = useI18n();
+  const langMeta = LANGUAGES.find((l) => l.code === lang) ?? LANGUAGES[0];
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const menuRef = useRef<HTMLDialogElement>(null);
@@ -65,15 +70,15 @@ export function TopBar({
         type="button"
         className="brand"
         onClick={onHome}
-        aria-label="Атлас — карта Сильвернии. Вернуться к обзору карты"
-        title="К обзору карты"
+        aria-label={`${t('appName')} — ${t('backToOverview')}`}
+        title={t('backToOverview')}
       >
         <span className="brand__crest">
           <SilverPalaceCrest className="brand__emblem" size={38} />
         </span>
         <span className="brand__text">
-          <span className="brand__title">Атлас</span>
-          <span className="brand__sub">Сильверния · карта и оверлей</span>
+          <span className="brand__title">{t('appName')}</span>
+          <span className="brand__sub">{t('appSubtitle')}</span>
         </span>
       </button>
       <span className="topbar__filigree" aria-hidden="true">
@@ -84,27 +89,39 @@ export function TopBar({
 
       <div className="topbar__actions">
         {location.hostname !== 'silvernia.invalid' && (
-          <button
-            type="button"
-            className="download-atlas"
-            onClick={onOpenDownloads}
-            title={`Скачать Атлас Сильвернии для Windows · все версии (актуальная v${APP_VERSION})`}
-            aria-label="Открыть окно загрузки всех версий для Windows"
-          >
-            <Download size={16} aria-hidden="true" />
-            <span className="download-atlas__label">Скачать</span>
-            <span className="download-atlas__ver">v{APP_VERSION}</span>
-          </button>
+          <>
+            <button
+              type="button"
+              className="download-atlas"
+              onClick={onOpenDownloads}
+              title={t('downloadTitle')}
+              aria-label={t('downloadTitle')}
+            >
+              <Download size={16} aria-hidden="true" />
+              <span className="download-atlas__label">{t('download')}</span>
+              <span className="download-atlas__ver">v{APP_VERSION}</span>
+            </button>
+            <button
+              type="button"
+              className="topbar-action"
+              onClick={onOpenSettings}
+              aria-label={t('settings')}
+              title={t('language')}
+            >
+              <Globe size={17} aria-hidden="true" />
+              <span className="topbar-action__label">{langMeta.short}</span>
+            </button>
+          </>
         )}
         <button
           type="button"
           className="topbar-action"
           onClick={onOpenHelp}
-          aria-label="Как пользоваться картой"
-          title="Как пользоваться картой"
+          aria-label={t('howToUse')}
+          title={t('howToUse')}
         >
           <CircleHelp size={18} aria-hidden="true" />
-          <span className="topbar-action__label">Как пользоваться</span>
+          <span className="topbar-action__label">{t('howToUse')}</span>
         </button>
 
         <div className="progress">
@@ -115,7 +132,7 @@ export function TopBar({
             aria-haspopup="dialog"
             aria-expanded={menuOpen}
             aria-controls="progress-menu"
-            aria-label={`Журнал находок: найдено ${formatCount(foundCount)} из ${formatCount(totalCount)}. Открыть прогресс`}
+            aria-label={`${t('journal')}: ${formatCount(foundCount)} / ${formatCount(totalCount)}`}
             onClick={() => {
               if (menuOpen) closeMenu();
               else setMenuOpen(true);
@@ -123,9 +140,9 @@ export function TopBar({
           >
             <ProgressRing percent={percent} complete={totalCount > 0 && foundCount === totalCount} />
             <span className="progress-button__text">
-              <span className="progress-button__label">Журнал находок</span>
+              <span className="progress-button__label">{t('journal')}</span>
               <span className="progress-button__value">
-                {formatCount(foundCount)} <span>из {formatCount(totalCount)}</span>
+                {formatCount(foundCount)} <span>{t('ofTotal', { total: formatCount(totalCount) })}</span>
               </span>
             </span>
             <span className="progress-button__mobile" aria-hidden="true">
@@ -142,7 +159,7 @@ export function TopBar({
             ref={menuRef}
             className="progress-menu"
             id="progress-menu"
-            aria-label="Журнал находок"
+            aria-label={t('journal')}
             onClose={() => {
               setMenuOpen(false);
               setConfirmReset(false);
@@ -163,9 +180,12 @@ export function TopBar({
               <>
                 <div className="progress-menu__top">
                   <div>
-                    <p className="progress-menu__title">Прогресс исследования</p>
+                    <p className="progress-menu__title">{t('explorationProgress')}</p>
                     <p className="progress-menu__total">
-                      {formatCount(foundCount)} <span>из {formatCount(totalCount)} меток</span>
+                      {formatCount(foundCount)}{' '}
+                      <span>
+                        {t('ofTotal', { total: formatCount(totalCount) })} {t('markersWord')}
+                      </span>
                     </p>
                   </div>
                   <span className="progress-menu__percent">{formatPercent(foundCount, totalCount)}</span>
@@ -194,15 +214,12 @@ export function TopBar({
                 </ul>
 
                 <p className="progress-menu__note">
-                  Отметки и избранное сохраняются в этом браузере. Сейчас на карте{' '}
-                  {formatCount(visibleCount)} {pluralRu(visibleCount, ['метка', 'метки', 'меток'])} в{' '}
-                  {activeCategoriesCount}{' '}
-                  {pluralRu(activeCategoriesCount, ['категории', 'категориях', 'категориях'])}.
+                  {t('progressNote', { visible: formatCount(visibleCount), cats: activeCategoriesCount })}
                 </p>
 
                 {confirmReset ? (
-                  <div className="progress-confirm" role="group" aria-label="Подтверждение сброса прогресса">
-                    <p>Снять все отметки о находках? Избранное останется на месте.</p>
+                  <div className="progress-confirm" role="group" aria-label={t('resetProgress')}>
+                    <p>{t('resetConfirm')}</p>
                     <div className="progress-confirm__actions">
                       <button
                         type="button"
@@ -212,14 +229,14 @@ export function TopBar({
                           closeMenu();
                         }}
                       >
-                        Сбросить
+                        {t('resetBtn')}
                       </button>
                       <button
                         type="button"
                         className="secondary-button"
                         onClick={() => setConfirmReset(false)}
                       >
-                        Отмена
+                        {t('cancel')}
                       </button>
                     </div>
                   </div>
@@ -231,7 +248,7 @@ export function TopBar({
                     onClick={() => setConfirmReset(true)}
                   >
                     <RotateCcw size={16} aria-hidden="true" />
-                    Сбросить прогресс
+                    {t('resetProgress')}
                   </button>
                 )}
               </>

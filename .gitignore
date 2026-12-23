@@ -9,4 +9,6 @@ coverage/
 Thumbs.db
 desktop/bin/
 desktop/obj/
+installer/bin/
+installer/obj/
 release/

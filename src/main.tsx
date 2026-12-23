@@ -29,12 +29,15 @@ import './styles/detail.css';
 import './styles/overlays.css';
 
 import App from './App';
+import { LanguageProvider } from './lib/i18n';
 
 if (location.hostname === 'silvernia.invalid') document.documentElement.classList.add('overlay-mode');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
   </StrictMode>,
 );
 import './styles/desktop.css';

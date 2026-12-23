@@ -2,11 +2,12 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { House, MapPinned, X } from 'lucide-react';
 import {
   DISTRICT_BY_ID,
-  DISTRICT_GROUPS,
   getDistrictRoman,
   type DistrictId,
 } from '../data/districts';
 import { formatCount, formatPercent } from '../lib/atlas';
+import { useI18n } from '../lib/i18n';
+import { getDistrictGroupText, getDistrictText } from '../lib/i18n-data';
 
 interface DistrictCardProps {
   districtId: DistrictId;
@@ -28,9 +29,11 @@ export function DistrictCard({
   onCloseCard,
   onClearDistrict,
 }: DistrictCardProps) {
+  const { lang, t } = useI18n();
   const cardRef = useRef<HTMLElement>(null);
   const district = DISTRICT_BY_ID[districtId];
-  const group = DISTRICT_GROUPS.find((item) => item.id === district.group)!;
+  const distText = getDistrictText(districtId, lang);
+  const groupText = getDistrictGroupText(district.group, lang);
   const percent = total > 0 ? (foundCount / total) * 100 : 0;
 
   useEffect(() => {
@@ -55,20 +58,20 @@ export function DistrictCard({
           </div>
           <div className="sp-card__titles">
             <p className="sp-card__kicker">
-              {group.name} · {group.side}
+              {groupText.name} · {groupText.side}
             </p>
             <h2 className="sp-card__title" id="district-title">
-              {district.name}
+              {distText.name}
             </h2>
-            <p className="sp-card__sub">{district.originalName}</p>
+            {lang !== 'en' && <p className="sp-card__sub">{district.originalName}</p>}
           </div>
         </div>
         <div className="sp-card__tools">
           <button
             type="button"
             className="sp-card__tool sp-card__tool--close"
-            aria-label="Свернуть карточку района"
-            title="Свернуть карточку (Esc)"
+            aria-label={t('close')}
+            title={`${t('close')} (Esc)`}
             onClick={onCloseCard}
           >
             <X size={16} aria-hidden="true" />
@@ -79,15 +82,15 @@ export function DistrictCard({
       <div className="sp-card__body">
         <div className="sp-district__stats">
           <div>
-            <span>Меток</span>
+            <span>{t('totalStat')}</span>
             <strong>{formatCount(total)}</strong>
           </div>
           <div>
-            <span>Найдено</span>
+            <span>{t('foundStat')}</span>
             <strong>{formatCount(foundCount)}</strong>
           </div>
           <div>
-            <span>Прогресс</span>
+            <span>{t('progressStat')}</span>
             <strong>{formatPercent(foundCount, total)}</strong>
           </div>
         </div>
@@ -95,7 +98,7 @@ export function DistrictCard({
         <div
           className="sp-district__bar"
           role="progressbar"
-          aria-label={`Найдено в районе: ${formatPercent(foundCount, total)}`}
+          aria-label={`${t('progressStat')}: ${formatPercent(foundCount, total)}`}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(percent)}
@@ -103,7 +106,7 @@ export function DistrictCard({
           <span style={{ width: `${Math.min(100, percent)}%` }} />
         </div>
 
-        <p className="sp-card__desc">{district.description}</p>
+        <p className="sp-card__desc">{distText.description}</p>
 
         <div className="sp-card__actions">
           <button
@@ -114,16 +117,16 @@ export function DistrictCard({
             onClick={() => onToggleOnlyDistrict(!onlyDistrict)}
           >
             <MapPinned size={15} aria-hidden="true" />
-            <span>{onlyDistrict ? 'Только этот район · вкл' : 'Скрыть другие районы'}</span>
+            <span>{onlyDistrict ? t('onlyThisDistrictOn') : t('hideOtherDistricts')}</span>
           </button>
           <button
             type="button"
             className="sp-card__copy"
             onClick={onClearDistrict}
-            title="Вернуться ко всему городу и показать все районы"
+            title={t('districtResetTitle')}
           >
             <House size={14} aria-hidden="true" />
-            <span>Весь город</span>
+            <span>{t('wholeCity')}</span>
           </button>
         </div>
       </div>

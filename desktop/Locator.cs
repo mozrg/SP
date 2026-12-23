@@ -56,7 +56,7 @@ static class Locator {
 
     const int LocalRegionSize = 760;
     const int LocalPrefetchDist = 155;
-    const uint SiftCacheMagic = 0x53504631; // "SPF1"
+    const uint SiftCacheMagic = 0x53504632; // "SPF2" (content-hashed, survives reinstall/updates)
 
     static Mat indoorInnerMask, indoorSanitizeMask, indoorBezelMask, indoorRimMask, indoorOuterMask, iconDilateKernel;
     static double indoorInnerArea, indoorSanitizeArea, indoorBezelArea;
@@ -71,7 +71,7 @@ static class Locator {
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SilverniaAtlas");
 
-    static string SiftCachePath => Path.Combine(CacheDir, "map-sift-v1.bin");
+    static string SiftCachePath => Path.Combine(CacheDir, "map-sift-v2.bin");
     static string LastPosPath => Path.Combine(CacheDir, "last-pos.txt");
 
     public static void SetHintFloor(string floorId) {
@@ -461,17 +461,23 @@ static class Locator {
         }
     }
 
-    static bool TryLoadSiftCache(string mapPath, out KeyPoint[] kps, Mat outDesc) {
+    static byte[] HashFileSha256(string path) {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        return sha.ComputeHash(fs);
+    }
+
+    static bool TryLoadSiftCache(string mapPath, long mapLen, byte[] mapHash, out KeyPoint[] kps, Mat outDesc) {
         kps = null;
         try {
             var cachePath = SiftCachePath;
-            if(!File.Exists(cachePath) || !File.Exists(mapPath)) return false;
-            var fi = new FileInfo(mapPath);
+            if(!File.Exists(cachePath) || mapHash == null || mapHash.Length != 32) return false;
             using var fs = new FileStream(cachePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
             using var br = new BinaryReader(fs);
             if(br.ReadUInt32() != SiftCacheMagic) return false;
-            if(br.ReadInt64() != fi.Length) return false;
-            if(br.ReadInt64() != fi.LastWriteTimeUtc.Ticks) return false;
+            if(br.ReadInt64() != mapLen) return false;
+            var savedHash = br.ReadBytes(32);
+            if(savedHash.Length != 32 || !savedHash.SequenceEqual(mapHash)) return false;
             int count = br.ReadInt32();
             if(count <= 0 || count > 200000) return false;
             var arr = new KeyPoint[count];
@@ -501,18 +507,17 @@ static class Locator {
         }
     }
 
-    static void SaveSiftCache(string mapPath, KeyPoint[] kps, Mat desc) {
+    static void SaveSiftCache(long mapLen, byte[] mapHash, KeyPoint[] kps, Mat desc) {
         try {
-            if(kps == null || desc == null || desc.Empty() || !desc.IsContinuous()) return;
-            var fi = new FileInfo(mapPath);
+            if(kps == null || desc == null || desc.Empty() || !desc.IsContinuous() || mapHash == null || mapHash.Length != 32) return;
             Directory.CreateDirectory(CacheDir);
             var target = SiftCachePath;
             var tmp = target + ".tmp";
             using(var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
             using(var bw = new BinaryWriter(fs)) {
                 bw.Write(SiftCacheMagic);
-                bw.Write(fi.Length);
-                bw.Write(fi.LastWriteTimeUtc.Ticks);
+                bw.Write(mapLen);
+                bw.Write(mapHash);
                 bw.Write(kps.Length);
                 for(int i = 0; i < kps.Length; i++) {
                     var kp = kps[i];
@@ -582,14 +587,17 @@ static class Locator {
             var mapPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "silvernia.webp");
             if(map == null) map = Cv2.ImRead(mapPath, ImreadModes.Grayscale);
             if(landmarks == null) {
-                if(!TryLoadSiftCache(mapPath, out var cachedKps, descriptors)) {
+                var fi = new FileInfo(mapPath);
+                var mapHash = HashFileSha256(mapPath);
+                if(!TryLoadSiftCache(mapPath, fi.Length, mapHash, out var cachedKps, descriptors)) {
                     using var half = new Mat();
                     Cv2.Resize(map, half, new Size(3072, 2048), 0, 0, InterpolationFlags.Area);
                     lock(siftLock) sharedSift.DetectAndCompute(half, null, out cachedKps, descriptors);
                     var kpsToSave = cachedKps;
                     var descToSave = descriptors.Clone();
+                    var lenToSave = fi.Length;
                     _ = Task.Run(() => {
-                        using(descToSave) SaveSiftCache(mapPath, kpsToSave, descToSave);
+                        using(descToSave) SaveSiftCache(lenToSave, mapHash, kpsToSave, descToSave);
                     });
                 }
                 landmarks = cachedKps;

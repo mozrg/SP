@@ -51,8 +51,10 @@ class Overlay : Form {
     readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill };
     readonly Timer timer = new Timer { Interval = 20 };
     readonly object trackStateLock = new object();
+    SplashForm splash;
     volatile bool trackRunning = true;
     volatile bool trackActive;
+    bool warmupStarted;
     Rectangle trackMiniRect;
     IntPtr trackGameWindow;
     int trackGeneration;
@@ -60,7 +62,6 @@ class Overlay : Form {
 
     volatile int interactMods, interactVk = (int)Keys.Menu;
     int toggleMods = 0x06, toggleVk = (int)Keys.M;
-    int markMods = 0x06, markVk = (int)Keys.F;
     string toggleLabel = "Ctrl + Shift + M";
 
     sealed class MapKeyBinding {
@@ -73,6 +74,7 @@ class Overlay : Form {
     MapKeyBinding[] mapKeys = DefaultMapKeys();
 
     static MapKeyBinding[] DefaultMapKeys() => new[] {
+        new MapKeyBinding { Action = "mark", Mods = 0, Vk = 0x77, WithoutAlt = true }, // F8
         new MapKeyBinding { Action = "search", Mods = 0, Vk = 0xBF, WithoutAlt = false },
         new MapKeyBinding { Action = "random", Mods = 0, Vk = 0x52, WithoutAlt = false },
         new MapKeyBinding { Action = "home", Mods = 0, Vk = 0x30, WithoutAlt = false },
@@ -122,21 +124,19 @@ class Overlay : Form {
     }
 
     void RegisterCustomHotkeys() {
-        for(int i = 1; i <= 2; i++) UnregisterHotKey(Handle, i);
+        UnregisterHotKey(Handle, 1);
+        UnregisterHotKey(Handle, 2);
         if(toggleVk > 0 && !RegisterHotKey(Handle, 1, 0x4000u | (uint)toggleMods, (Keys)toggleVk))
             Report("Сочетание " + toggleLabel + " занято");
-        if(markVk > 0 && !RegisterHotKey(Handle, 2, 0x4000u | (uint)markMods, (Keys)markVk))
-            Report("Сочетание отметки занято");
-        Text = "Атлас · " + toggleLabel + " — скрыть или показать";
+        Text = AppLang.WindowCaption(toggleLabel);
     }
 
     void ApplyHotkeys(string spec) {
         try {
             var groups = spec.Split('|');
-            if(groups.Length < 3) return;
+            if(groups.Length < 2) return;
             var p0 = groups[0].Split(':');
             var p1 = groups[1].Split(':');
-            var p2 = groups[2].Split(':');
             if(p0.Length >= 2) {
                 interactMods = int.Parse(p0[0]);
                 interactVk = int.Parse(p0[1]);
@@ -145,10 +145,6 @@ class Overlay : Form {
                 toggleMods = int.Parse(p1[0]);
                 toggleVk = int.Parse(p1[1]);
                 toggleLabel = p1.Length >= 3 ? string.Join(":", p1.Skip(2)) : "Ctrl + Shift + M";
-            }
-            if(p2.Length >= 2) {
-                markMods = int.Parse(p2[0]);
-                markVk = int.Parse(p2[1]);
             }
             if(!args.Contains("--test") && IsHandleCreated) RegisterCustomHotkeys();
         } catch { }
@@ -226,8 +222,12 @@ class Overlay : Form {
                     b.NextRepeatAt = now + 320;
                 }
                 if(fire) {
-                    if(b.Action == "search") Activate();
-                    web.CoreWebView2.PostWebMessageAsString("action:" + b.Action);
+                    if(b.Action == "mark") {
+                        SendMarkAction();
+                    } else {
+                        if(b.Action == "search") Activate();
+                        web.CoreWebView2.PostWebMessageAsString("action:" + b.Action);
+                    }
                 }
             } else {
                 b.NextRepeatAt = 0;
@@ -236,18 +236,57 @@ class Overlay : Form {
         }
     }
 
+    void DismissSplash() {
+        if(splash == null) return;
+        var s = splash;
+        splash = null;
+        try {
+            if(!s.IsDisposed) {
+                s.Close();
+                s.Dispose();
+            }
+        } catch { }
+    }
+
+    void StartBackgroundWarmup() {
+        if(warmupStarted || args.Contains("--test")) return;
+        warmupStarted = true;
+        var warmThread = new System.Threading.Thread(() => Locator.Warmup()) {
+            IsBackground = true,
+            Name = "AtlasWarmup",
+            Priority = System.Threading.ThreadPriority.BelowNormal,
+        };
+        warmThread.Start();
+        if(args.Length == 1 || args.Contains("--installed") || args.Contains("--no-elevate")) {
+            _ = Task.Delay(1200).ContinueWith(_ => {
+                if(IsDisposed) return;
+                _ = Updater.Check(
+                    message => { if(!IsDisposed) BeginInvoke(new Action(() => Report(message))); },
+                    state => { if(!IsDisposed) BeginInvoke(new Action(() => ReportUpdate(state))); });
+            });
+        }
+    }
+
     void Command(string command) {
         if(command.StartsWith("hotkeys:")) { ApplyHotkeys(command.Substring(8)); return; }
         if(command.StartsWith("mapkeys:")) { ApplyMapKeys(command.Substring(8)); return; }
         if(command.StartsWith("floor:")) { Locator.SetHintFloor(command.Substring(6)); return; }
+        if(command.StartsWith("lang:")) {
+            AppLang.Save(command.Substring(5));
+            Text = AppLang.WindowCaption(toggleLabel);
+            return;
+        }
         switch(command) {
             case "ready":
                 ready = true;
+                DismissSplash();
                 if(args.Contains("--installed")) Updater.Ready();
+                Send("lang", AppLang.Current);
                 Send("version",typeof(Overlay).Assembly.GetName().Version.ToString(3));
                 Send("state",Status);
                 Send("history",string.Join("\n",events.Reverse()));
                 if(updateState.Length > 0) Send("update",updateState);
+                StartBackgroundWarmup();
                 break;
             case "update-check":
                 _ = Updater.Check(
@@ -381,20 +420,23 @@ class Overlay : Form {
     }
 
     Overlay(bool test) {
-        Text = "Атлас · Ctrl + Shift + M — скрыть или показать";
+        Text = AppLang.WindowCaption(toggleLabel);
+        try { Icon = Icon.ExtractAssociatedIcon(typeof(Overlay).Assembly.Location); } catch { }
         TopMost = true;
         Size = new Size(550,369);
         StartPosition = FormStartPosition.Manual;
         var screen = Screen.PrimaryScreen.WorkingArea;
         Location = new Point(screen.Right-Width-12,screen.Top+5);
         MinimumSize = new Size(480,330);
-        BackColor = Color.FromArgb(16,23,34);
+        BackColor = Color.FromArgb(14,20,32);
         FormBorderStyle = FormBorderStyle.None;
         MaximizedBounds = screen;
         web.DefaultBackgroundColor = BackColor;
         Controls.Add(web);
         if(!test) {
-            _ = Task.Run(() => Locator.Warmup());
+            splash = new SplashForm(this, typeof(Overlay).Assembly.GetName().Version.ToString(3), AppLang.SplashStarting);
+            LocationChanged += (_, __) => splash?.SyncBounds(Bounds);
+            SizeChanged += (_, __) => splash?.SyncBounds(Bounds);
             trackThread = new System.Threading.Thread(TrackWorker) {
                 IsBackground = true,
                 Name = "AtlasRadar",
@@ -405,10 +447,16 @@ class Overlay : Form {
         timer.Tick += (s,e) => Scan();
         Shown += async (s,e) => {
             if(!test) {
+                if(splash != null) {
+                    splash.SyncBounds(Bounds);
+                    splash.Show(this);
+                    splash.Refresh();
+                }
                 Scan();
                 timer.Start();
             }
             try {
+                splash?.SetStage(AppLang.SplashUi);
                 var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SilverniaAtlas",test ? "Test" : "Profile"));
                 await web.EnsureCoreWebView2Async(env);
@@ -473,19 +521,18 @@ class Overlay : Form {
                 } else {
                     RegisterCustomHotkeys();
                 }
-                if(!test && (args.Length == 1 || args.Contains("--installed") || args.Contains("--no-elevate")))
-                    _ = Updater.Check(
-                        message => { if(!IsDisposed) Report(message); },
-                        state => { if(!IsDisposed) ReportUpdate(state); });
+                splash?.SetStage(AppLang.SplashMap);
                 core.Navigate("https://silvernia.invalid/index.html");
 
             } catch(Exception ex) {
+                DismissSplash();
                 if(!test) MessageBox.Show(this,ex.Message,"Не удалось загрузить WebView2");
                 Environment.ExitCode = 2;
                 Close();
             }
         };
         FormClosed += (s,e) => {
+            DismissSplash();
             trackRunning = false;
             trackActive = false;
             timer.Dispose();
@@ -494,9 +541,27 @@ class Overlay : Form {
         };
     }
 
-    void Mark() {
-        if(target.Length > 0) web.CoreWebView2.PostWebMessageAsString(target);
+    void SendMarkAction() {
+        if(!ready || IsDisposed) return;
+        OpenCvSharp.Point? pos;
+        string floorId;
+        long at;
+        lock(trackStateLock) {
+            pos = lastPosition;
+            floorId = lastFloorId;
+            at = lastLocatedAt;
+        }
+        long age = at > 0 ? clock.ElapsedMilliseconds - at : long.MaxValue;
+        if(pos.HasValue && age <= 20000) {
+            web.CoreWebView2.PostWebMessageAsString($"action:mark:{pos.Value.X}:{pos.Value.Y}:{floorId ?? ""}");
+        } else if(target.Length > 0) {
+            web.CoreWebView2.PostWebMessageAsString(target);
+        } else {
+            web.CoreWebView2.PostWebMessageAsString("action:mark");
+        }
     }
+
+    void Mark() => SendMarkAction();
 
     static Rectangle GameBounds(IntPtr window) {
         var origin = new Point();

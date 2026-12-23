@@ -36,12 +36,26 @@ $key.Dispose()
 $manifest = Join-Path $work 'version.txt'
 Set-Content $manifest @($assembly,$hash,[Convert]::ToBase64String($signature)) -Encoding ascii
 Test-SilverniaBuild ('--test-update "' + $work.FullName + '"')
+
+# Build self-contained multilingual Windows Setup EXE embedding the signed payload ZIP.
+$setupOut = Join-Path $work 'setup'
+$zipAbs = (Resolve-Path $zip).Path
+dotnet build installer/AtlasSetup.csproj -c Release "-p:Version=$number" "-p:PayloadZip=$zipAbs" -o $setupOut
+if ($LASTEXITCODE) { throw 'installer build failed' }
+$setupExe = Join-Path $setupOut 'Atlas-Setup.exe'
+if (!(Test-Path $setupExe)) { throw 'Atlas-Setup.exe missing' }
+$installTestDir = Join-Path $work 'install-test'
+$irun = Start-Process $setupExe -ArgumentList "--test-install `"$installTestDir`" ru" -PassThru -WindowStyle Hidden
+if (!$irun.WaitForExit(60000) -or $irun.ExitCode -ne 0) { throw 'installer test failed' }
+if (!(Test-Path (Join-Path $installTestDir 'Silvernia.exe'))) { throw 'installer test missing Silvernia.exe' }
+Remove-Item $installTestDir -Recurse -Force -ErrorAction SilentlyContinue
+
 if ($LocalOnly) {
-    Write-Output "Validated local build $assembly $hash at $zip"
+    Write-Output "Validated local build $assembly $hash at $zip and $setupExe"
     return
 }
 Copy-Item $zip public/downloads/ -Force
 Copy-Item $manifest public/downloads/ -Force
 # Compatibility with the 1.1.0 client that reads the first two lines.
 Copy-Item $manifest desktop/version.txt -Force
-Write-Output "Validated $assembly $hash at $app"
+Write-Output "Validated $assembly $hash at $app (installer: $setupExe)"

@@ -26,6 +26,14 @@ import {
   type DistrictId,
 } from '../data/districts';
 import { formatCount, type Place } from '../lib/atlas';
+import { useI18n } from '../lib/i18n';
+import {
+  getCategoryText,
+  getDistrictGroupText,
+  getDistrictText,
+  getGroupName,
+  getPlaceTitle,
+} from '../lib/i18n-data';
 import { assetUrl } from '../lib/map';
 import '../styles/sheet-ui.css';
 
@@ -122,6 +130,7 @@ export function SidebarContent({
   onCollapse,
   onCloseSheet,
 }: SidebarContentProps) {
+  const { lang, t } = useI18n();
   const isSheet = variant === 'sheet';
   const isSearching = searchQuery.trim().length > 0;
   const showSearchView = isSheet ? tab === 'search' || isSearching : isSearching;
@@ -191,8 +200,8 @@ export function SidebarContent({
         id="atlas-search-input"
         type="search"
         className="search-field__input"
-        placeholder="Сундук, посылка, банк, телепорт…"
-        aria-label="Поиск по меткам, категориям и английским названиям"
+        placeholder={t('searchPlaceholder')}
+        aria-label={t('search')}
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}
@@ -209,7 +218,7 @@ export function SidebarContent({
             onSearchClear();
             inputRef.current?.focus();
           }}
-          aria-label="Очистить поиск"
+          aria-label={t('clearSearch')}
         >
           <X size={15} aria-hidden="true" />
         </button>
@@ -248,7 +257,7 @@ export function SidebarContent({
                 }}
               >
                 <SlidersHorizontal size={13} aria-hidden="true" />
-                <span>Фильтры</span>
+                <span>{t('filters')}</span>
                 <span className="sheet-nav__pill">{activeCategories.size}</span>
               </button>
               <button
@@ -265,12 +274,12 @@ export function SidebarContent({
                 }}
               >
                 <MapIcon size={13} aria-hidden="true" />
-                <span>Районы</span>
+                <span>{t('districts')}</span>
                 {selectedDistrictId && (
                   <span
                     className="sheet-nav__dot"
                     style={{ background: DISTRICT_BY_ID[selectedDistrictId].color }}
-                    aria-label="район выбран"
+                    aria-label={t('districts')}
                   />
                 )}
               </button>
@@ -288,7 +297,7 @@ export function SidebarContent({
                 }}
               >
                 <Search size={13} aria-hidden="true" />
-                <span>Поиск</span>
+                <span>{t('search')}</span>
               </button>
               <button
                 type="button"
@@ -304,7 +313,7 @@ export function SidebarContent({
                 }}
               >
                 <Bookmark size={13} aria-hidden="true" />
-                <span>Избранное</span>
+                <span>{t('favorites')}</span>
                 {favoritePlaces.length > 0 && (
                   <span className="sheet-nav__pill">{favoritePlaces.length}</span>
                 )}
@@ -314,8 +323,8 @@ export function SidebarContent({
               type="button"
               className="sheet-nav__close"
               onClick={onCloseSheet}
-              aria-label="Закрыть панель"
-              title="Закрыть"
+              aria-label={t('close')}
+              title={t('close')}
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -328,14 +337,14 @@ export function SidebarContent({
           <header className="sidebar__head">
             <div className="sidebar__title-row">
               <div className="sidebar__heading">
-                <h2 className="sidebar__title">Реестр меток</h2>
+                <h2 className="sidebar__title">{t('reopenSidebar')}</h2>
               </div>
               <button
                 type="button"
                 className="icon-button icon-button--quiet"
                 onClick={onCollapse}
-                aria-label="Свернуть реестр"
-                title="Свернуть реестр"
+                aria-label={t('close')}
+                title={t('close')}
               >
                 <PanelLeftClose size={19} aria-hidden="true" />
               </button>
@@ -347,8 +356,8 @@ export function SidebarContent({
             <div className="sidebar__subhead sidebar__subhead--search">
               <p className="search-summary" role="status" aria-live="polite">
                 {searchResults.length > 0
-                  ? `Найдено: ${formatCount(searchResults.length)}`
-                  : 'Совпадений нет'}
+                  ? `${t('foundStat')}: ${formatCount(searchResults.length)}`
+                  : t('noResultsTitle')}
               </p>
               <button
                 type="button"
@@ -358,14 +367,14 @@ export function SidebarContent({
                   requestAnimationFrame(() => inputRef.current?.focus());
                 }}
               >
-                Сбросить
+                {t('resetBtn')}
               </button>
             </div>
           ) : (
             <div
               className="sidebar__tabs"
               role="tablist"
-              aria-label="Разделы реестра"
+              aria-label={t('reopenSidebar')}
               onKeyDown={handleTabKeyDown}
             >
               <button
@@ -376,11 +385,10 @@ export function SidebarContent({
                 aria-selected={tab === 'categories'}
                 aria-controls="atlas-sidebar-panel"
                 tabIndex={tab === 'categories' ? 0 : -1}
-                title={`Включено ${activeCategories.size} из ${CATEGORIES.length} категорий`}
                 onClick={() => onTabChange('categories')}
               >
-                Фильтры
-                <span className="tab-badge" aria-label={`включено ${activeCategories.size} из ${CATEGORIES.length}`}>
+                {t('filters')}
+                <span className="tab-badge">
                   {activeCategories.size}
                 </span>
               </button>
@@ -394,12 +402,12 @@ export function SidebarContent({
                 tabIndex={tab === 'districts' ? 0 : -1}
                 onClick={() => onTabChange('districts')}
               >
-                Районы
+                {t('districts')}
                 {selectedDistrictId && (
                   <span
                     className="tab-dot"
                     style={{ background: DISTRICT_BY_ID[selectedDistrictId].color }}
-                    aria-label="район выбран"
+                    aria-label={t('districts')}
                   />
                 )}
               </button>
@@ -413,9 +421,9 @@ export function SidebarContent({
                 tabIndex={tab === 'favorites' ? 0 : -1}
                 onClick={() => onTabChange('favorites')}
               >
-                Избранное
+                {t('favorites')}
                 {favoritePlaces.length > 0 && (
-                  <span className="tab-badge" aria-label={`${favoritePlaces.length} в избранном`}>
+                  <span className="tab-badge">
                     {favoritePlaces.length}
                   </span>
                 )}
@@ -445,19 +453,28 @@ export function SidebarContent({
         {showSearchView ? (
           !isSearching ? (
             <div className="quick-chips">
-              <p className="quick-chips__label">Быстрый поиск</p>
+              <p className="quick-chips__label">{t('quickSearchLabel')}</p>
               <div className="quick-chips__list">
-                {QUICK_SEARCHES.map((chip) => (
-                  <button
-                    key={chip.query}
-                    type="button"
-                    className="quick-chip"
-                    onClick={() => onSearchChange(chip.query)}
-                  >
-                    <img src={assetUrl(`icons/${chip.icon}.webp`)} alt="" draggable={false} />
-                    <span>{chip.label}</span>
-                  </button>
-                ))}
+                {QUICK_SEARCHES.map((chip) => {
+                  const catObj = CATEGORIES.find((c) => c.key === chip.icon);
+                  const chipLabel =
+                    lang === 'ru'
+                      ? chip.label
+                      : catObj
+                        ? getCategoryText(catObj, lang).singular
+                        : chip.label;
+                  return (
+                    <button
+                      key={chip.query}
+                      type="button"
+                      className="quick-chip"
+                      onClick={() => onSearchChange(chip.query)}
+                    >
+                      <img src={assetUrl(`icons/${chip.icon}.webp`)} alt="" draggable={false} />
+                      <span>{chipLabel}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : searchResults.length === 0 ? (
@@ -465,10 +482,8 @@ export function SidebarContent({
               <span className="empty-state__icon">
                 <SearchX size={20} aria-hidden="true" />
               </span>
-              <p className="empty-state__title">Ничего не нашлось</p>
-              <p className="empty-state__text">
-                Попробуйте название категории («сундук», «посылка», «телепорт») или английское имя.
-              </p>
+              <p className="empty-state__title">{t('noResultsTitle')}</p>
+              <p className="empty-state__text">{t('noResultsText')}</p>
               <button
                 type="button"
                 className="atlas-chip-btn"
@@ -477,7 +492,7 @@ export function SidebarContent({
                   requestAnimationFrame(() => inputRef.current?.focus());
                 }}
               >
-                Очистить поиск
+                {t('clearSearch')}
               </button>
             </div>
           ) : (
@@ -485,7 +500,7 @@ export function SidebarContent({
               {isSheet && (
                 <div className="atlas-bar">
                   <span className="atlas-bar__stat" role="status" aria-live="polite">
-                    Найдено: <strong>{formatCount(searchResults.length)}</strong>
+                    {t('foundStat')}: <strong>{formatCount(searchResults.length)}</strong>
                   </span>
                   <button
                     type="button"
@@ -495,11 +510,11 @@ export function SidebarContent({
                       requestAnimationFrame(() => inputRef.current?.focus());
                     }}
                   >
-                    Сбросить
+                    {t('resetBtn')}
                   </button>
                 </div>
               )}
-              <ul className="result-list" role="list" aria-label="Найденные метки">
+              <ul className="result-list" role="list" aria-label={t('search')}>
                 {visibleResults.map((place) => (
                   <li key={place.id}>
                     <PlaceRow
@@ -514,7 +529,7 @@ export function SidebarContent({
               </ul>
               {remainingResults > 0 && (
                 <button type="button" className="load-more" onClick={onLoadMore}>
-                  Показать ещё {formatCount(Math.min(SEARCH_STEP, remainingResults))}
+                  {t('loadMore', { count: formatCount(Math.min(SEARCH_STEP, remainingResults)) })}
                 </button>
               )}
             </>
@@ -529,7 +544,7 @@ export function SidebarContent({
                   onClick={() => onSetAllCategories(true)}
                   disabled={activeCategories.size === CATEGORIES.length}
                 >
-                  Все
+                  {t('showAll')}
                 </button>
                 <button
                   type="button"
@@ -537,7 +552,7 @@ export function SidebarContent({
                   onClick={() => onSetAllCategories(false)}
                   disabled={activeCategories.size === 0}
                 >
-                  Ничего
+                  {t('hideAll')}
                 </button>
               </div>
               <button
@@ -546,10 +561,10 @@ export function SidebarContent({
                 aria-checked={hideFound}
                 className={`atlas-chip-btn ${hideFound ? 'is-active' : ''}`}
                 onClick={() => onHideFoundChange(!hideFound)}
-                title="Скрывать отмеченные как найденные метки на карте"
+                title={t('hideFound')}
               >
                 <EyeOff size={13} aria-hidden="true" />
-                <span>Скрыть найденные</span>
+                <span>{t('hideFound')}</span>
               </button>
             </div>
 
@@ -569,7 +584,7 @@ export function SidebarContent({
                   <div className="atlas-group-head">
                     <div className="atlas-group-head__left">
                       <h3 className="atlas-group-head__title" id={`filter-group-${group.id}`}>
-                        {group.name}
+                        {getGroupName(group.id, group.name, lang)}
                       </h3>
                       <span className="atlas-group-head__count">
                         {groupFound > 0
@@ -582,7 +597,7 @@ export function SidebarContent({
                       className={`atlas-group-head__toggle ${allActive ? 'is-on' : ''}`}
                       onClick={() => onToggleGroup(group.id, !allActive)}
                     >
-                      {allActive ? 'Скрыть' : 'Показать все'}
+                      {allActive ? t('hideAll') : t('showAll')}
                     </button>
                   </div>
 
@@ -596,6 +611,7 @@ export function SidebarContent({
                         catFound > 0
                           ? `${formatCount(catFound)}/${formatCount(total)}`
                           : formatCount(total);
+                      const catLabel = getCategoryText(category, lang).name;
 
                       return (
                         <li key={category.key}>
@@ -603,7 +619,7 @@ export function SidebarContent({
                             type="button"
                             role="switch"
                             aria-checked={isOn}
-                            title={`${category.name} · найдено ${formatCount(catFound)} из ${formatCount(total)}`}
+                            title={`${catLabel} · ${formatCount(catFound)} / ${formatCount(total)}`}
                             className={`cat-tile ${isOn ? 'is-on' : ''}`}
                             style={{ '--cat-color': category.color } as CSSProperties}
                             onClick={() => onToggleCategory(category.key)}
@@ -617,7 +633,7 @@ export function SidebarContent({
                               loading="lazy"
                               draggable={false}
                             />
-                            <span className="cat-tile__name">{category.name}</span>
+                            <span className="cat-tile__name">{catLabel}</span>
                             <span
                               className={`cat-tile__count ${complete ? 'is-complete' : catFound > 0 ? 'has-found' : ''}`}
                             >
@@ -646,16 +662,14 @@ export function SidebarContent({
             <span className="empty-state__icon">
               <Bookmark size={20} aria-hidden="true" />
             </span>
-            <p className="empty-state__title">Закладок пока нет</p>
-            <p className="empty-state__text">
-              Нажмите на любую метку на карте и отметьте закладку — она появится здесь.
-            </p>
+            <p className="empty-state__title">{t('noFavoritesTitle')}</p>
+            <p className="empty-state__text">{t('noFavoritesText')}</p>
             <button type="button" className="atlas-chip-btn" onClick={() => onTabChange('categories')}>
-              К фильтрам
+              {t('filters')}
             </button>
           </div>
         ) : (
-          <ul className="result-list saved-list" role="list" aria-label="Избранные метки">
+          <ul className="result-list saved-list" role="list" aria-label={t('favorites')}>
             {favoritePlaces.map((place) => (
               <li key={place.id} className="saved-row">
                 <PlaceRow
@@ -669,8 +683,8 @@ export function SidebarContent({
                   type="button"
                   className="icon-button saved-row__remove"
                   onClick={() => onRemoveFavorite(place.id)}
-                  aria-label={`Убрать «${place.title}» из избранного`}
-                  title="Убрать из избранного"
+                  aria-label={t('removeFavorite')}
+                  title={t('removeFavorite')}
                 >
                   <X size={15} aria-hidden="true" />
                 </button>
@@ -683,14 +697,14 @@ export function SidebarContent({
       <footer className="sidebar__foot">
         <span className="sidebar__foot-dot" aria-hidden="true" />
         <p className="sidebar__foot-text" aria-live="polite">
-          Показано <strong>{formatCount(visibleCount)}</strong> из {formatCount(totalCount)}
+          {t('shownStat')}: <strong>{formatCount(visibleCount)}</strong> / {formatCount(totalCount)}
           {totalFound > 0 && (
-            <span className="sidebar__foot-found"> · найдено {formatCount(totalFound)}</span>
+            <span className="sidebar__foot-found"> · {t('foundStat')}: {formatCount(totalFound)}</span>
           )}
         </p>
         {isSheet && (
-          <span className="sidebar__foot-keys" title="Горячие клавиши оверлея">
-            <kbd>Alt</kbd> <kbd>Ctrl+Shift+M</kbd>
+          <span className="sidebar__foot-keys" title={t('hotkeysTitle')}>
+            <kbd>Alt</kbd> <kbd>F8</kbd>
           </span>
         )}
       </footer>
@@ -715,18 +729,17 @@ function DistrictList({
   onClearDistrict,
   onToggleOnlyDistrict,
 }: DistrictListProps) {
-  const selected = selectedDistrictId ? DISTRICT_BY_ID[selectedDistrictId] : null;
+  const { lang, t } = useI18n();
+  const selectedName = selectedDistrictId ? getDistrictText(selectedDistrictId, lang).name : null;
 
   return (
     <div className="district-list">
       <div className="atlas-bar">
         <span className="atlas-bar__stat">
-          {selected ? (
-            <>
-              Выбран: <strong>{selected.name}</strong>
-            </>
+          {selectedName ? (
+            <strong>{selectedName}</strong>
           ) : (
-            'Нажмите на район, чтобы подсветить границы'
+            t('districts')
           )}
         </span>
         {selectedDistrictId && (
@@ -737,13 +750,13 @@ function DistrictList({
               aria-checked={onlyDistrict}
               className={`atlas-chip-btn ${onlyDistrict ? 'is-active' : ''}`}
               onClick={() => onToggleOnlyDistrict(!onlyDistrict)}
-              title="Показать на карте только метки выбранного района"
+              title={t('onlyThisDistrictOn')}
             >
               <MapPinned size={12} aria-hidden="true" />
-              <span>Только район</span>
+              <span>{t('onlyDistrictShort')}</span>
             </button>
             <button type="button" className="atlas-chip-btn" onClick={onClearDistrict}>
-              Сбросить
+              {t('resetBtn')}
             </button>
           </div>
         )}
@@ -751,6 +764,7 @@ function DistrictList({
 
       {DISTRICT_GROUPS.map((group) => {
         const districts = DISTRICTS_BY_GROUP[group.id];
+        const gText = getDistrictGroupText(group.id, lang);
         return (
           <section
             key={group.id}
@@ -760,9 +774,9 @@ function DistrictList({
             <div className="atlas-group-head">
               <div className="atlas-group-head__left">
                 <h3 className="atlas-group-head__title" id={`district-group-${group.id}`}>
-                  {group.name}
+                  {gText.name}
                 </h3>
-                <span className="atlas-group-head__count">{group.side}</span>
+                <span className="atlas-group-head__count">{gText.side}</span>
               </div>
             </div>
 
@@ -771,6 +785,7 @@ function DistrictList({
                 const stats = districtStats[district.id] ?? { total: 0, found: 0 };
                 const active = selectedDistrictId === district.id;
                 const percent = stats.total > 0 ? Math.round((stats.found / stats.total) * 100) : 0;
+                const dName = getDistrictText(district.id, lang).name;
                 return (
                   <li key={district.id}>
                     <button
@@ -784,7 +799,7 @@ function DistrictList({
                         {getDistrictRoman(district.id)}
                       </span>
                       <span className="district-tile__info">
-                        <span className="district-tile__name">{district.name}</span>
+                        <span className="district-tile__name">{dName}</span>
                         <span className="district-tile__meta">
                           <span>
                             {formatCount(stats.found)}/{formatCount(stats.total)}
@@ -818,6 +833,9 @@ interface PlaceRowProps {
 }
 
 function PlaceRow({ place, found, favorite, selected, onPick }: PlaceRowProps) {
+  const { lang, t } = useI18n();
+  const title = getPlaceTitle(place, lang);
+  const catName = getCategoryText(place.category, lang).name;
   return (
     <button
       type="button"
@@ -837,17 +855,17 @@ function PlaceRow({ place, found, favorite, selected, onPick }: PlaceRowProps) {
         />
       </span>
       <span className="result-row__text">
-        <span className="result-row__title">{place.title}</span>
+        <span className="result-row__title">{title}</span>
         <span className="result-row__meta">
-          {place.category.name}
-          {place.subtitle ? ` · ${place.subtitle}` : ''}
+          {catName}
+          {lang === 'ru' && place.subtitle ? ` · ${place.subtitle}` : ''}
         </span>
       </span>
       <span className="result-row__marks" aria-hidden="true">
         {favorite && <Bookmark size={13} className="result-row__bookmark" />}
         {found && <Check size={14} strokeWidth={2.6} className="result-row__check" />}
       </span>
-      {found && <span className="sr-only">Найдено</span>}
+      {found && <span className="sr-only">{t('foundLabel')}</span>}
     </button>
   );
 }

@@ -26,6 +26,8 @@ import {
   type DistrictId,
 } from '../data/districts';
 import { formatCount, pluralRu, type Place } from '../lib/atlas';
+import { useI18n } from '../lib/i18n';
+import { getPlaceTitle } from '../lib/i18n-data';
 import {
   assetUrl,
   getCardWidth,
@@ -203,6 +205,7 @@ export function MapView({
   onReady,
   onImageError,
 }: MapViewProps) {
+  const { lang, t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
@@ -1401,39 +1404,37 @@ export function MapView({
       <SilverBackdrop />
       {following && !detailOpen && nearIndoor && (
         <button className="map-nearby" type="button" onClick={() => setSelectedIndoor(nearIndoor)}>
-          Рядом · {nearIndoor.title}
+          {t('nearbyPrefix')}{nearIndoor.title}
         </button>
       )}
       {following && !detailOpen && !nearIndoor && nearby && (
         <button className="map-nearby" type="button" onClick={() => onSelectPlace(nearby.id)}>
-          Рядом · {nearby.title}
+          {t('nearbyPrefix')}{getPlaceTitle(nearby, lang)}
         </button>
       )}
       <div
         ref={containerRef}
         className="atlas-map"
         role="application"
-        aria-label="Карта Сильвернии. Перемещайтесь стрелками, приближайте клавишами плюс и минус. Метки и районы можно выбирать клавишей Enter."
+        aria-label={t('pageTitle')}
       />
 
       <div className={`map-cartouche ${cartoucheHidden ? 'is-hidden' : ''}`} aria-hidden="true">
-        <p className="map-cartouche__sub">Город под Серебряным дворцом</p>
-        <p className="map-cartouche__title">Сильверния</p>
+        <p className="map-cartouche__sub">{t('cartoucheSub')}</p>
+        <p className="map-cartouche__title">{t('cartoucheTitle')}</p>
         <p className="map-cartouche__meta">
-          <span>2,4 × 1,6 км</span>
+          <span>2,4 × 1,6 km</span>
           <span className="map-cartouche__rule" />
-          <span>{formatCount(places.length)} меток</span>
+          <span>{formatCount(places.length)} {t('markersWord')}</span>
           <span className="map-cartouche__rule" />
-          <span>
-            {CATEGORIES.length} {pluralRu(CATEGORIES.length, ['категория', 'категории', 'категорий'])}
-          </span>
+          <span>{t('categoriesCount', { n: CATEGORIES.length })}</span>
         </p>
       </div>
 
       <div className="map-plate" aria-hidden="true">
         <CompassRose />
         <div className="map-plate__info">
-          <p className="map-plate__label">Масштаб</p>
+          <p className="map-plate__label">1:{zoomFactor}</p>
           <div className="scale-bar" style={{ width: `${scale.widthPx}px` }} />
           <div className="map-plate__row">
             <span className="map-plate__value">{scale.label}</span>
@@ -1442,11 +1443,11 @@ export function MapView({
         </div>
       </div>
 
-      <div className="map-controls" role="group" aria-label="Управление картой">
+      <div className="map-controls" role="group" aria-label={t('appName')}>
         {overlay && (
           <button type="button" className="map-control follow-player"
-            aria-label="Следовать за игроком" aria-pressed={following}
-            title={following ? 'Приостановить слежение' : 'Вернуться к игроку'}
+            aria-label={t('ctrlFollow')} aria-pressed={following}
+            title={t('ctrlFollow')}
             onClick={() => follow(!following)}>
             <LocateFixed size={19} aria-hidden="true" />
           </button>
@@ -1455,9 +1456,9 @@ export function MapView({
           type="button"
           className={`map-control${activeFloor || locationsOpen ? ' map-control--active' : ''}`}
           onClick={() => setLocationsOpen((prev) => !prev)}
-          aria-label="Карты зданий и канализаций"
+          aria-label={t('ctrlFloors')}
           aria-pressed={locationsOpen || Boolean(activeFloor)}
-          data-tip="Этажи и канализации"
+          data-tip={t('ctrlFloors')}
         >
           <Layers size={18} aria-hidden="true" />
         </button>
@@ -1466,8 +1467,8 @@ export function MapView({
           className="map-control"
           onClick={handleZoomIn}
           disabled={view.zoom >= MAX_ZOOM - 0.01}
-          aria-label="Приблизить карту"
-          data-tip="Приблизить · +"
+          aria-label={t('ctrlZoomIn')}
+          data-tip={t('ctrlZoomIn')}
         >
           <ZoomIn size={19} aria-hidden="true" />
         </button>
@@ -1476,8 +1477,8 @@ export function MapView({
           className="map-control"
           onClick={handleZoomOut}
           disabled={view.zoom <= MIN_ZOOM + 0.01}
-          aria-label="Отдалить карту"
-          data-tip="Отдалить · −"
+          aria-label={t('ctrlZoomOut')}
+          data-tip={t('ctrlZoomOut')}
         >
           <ZoomOut size={19} aria-hidden="true" />
         </button>
@@ -1486,8 +1487,8 @@ export function MapView({
           type="button"
           className="map-control"
           onClick={handleHome}
-          aria-label="Показать весь город"
-          data-tip="Весь город · 0"
+          aria-label={t('ctrlWholeCity')}
+          data-tip={t('ctrlWholeCity')}
         >
           <Maximize2 size={17} aria-hidden="true" />
         </button>
@@ -1495,8 +1496,8 @@ export function MapView({
           type="button"
           className="map-control map-control--accent"
           onClick={onRandomPlace}
-          aria-label="Случайная находка"
-          data-tip="Случайная находка · R"
+          aria-label={t('ctrlRandom')}
+          data-tip={t('ctrlRandom')}
         >
           <Shuffle size={18} aria-hidden="true" />
         </button>

@@ -370,3 +370,98 @@ export function matchIndoorPickupWithTrail(
   }
   return null;
 }
+
+const WIDE_MANUAL_CATEGORIES = new Set([
+  'boss',
+  'adversary',
+  'commission',
+  'crisis',
+  'puzzle',
+  'balloon',
+  'lost-package',
+  'teleporter',
+  'chest',
+  'dungeon',
+]);
+
+/**
+ * Быстрая ручная отметка метки по горячей клавише (например F8) прямо под игроком:
+ * выбирает ближайшую НЕНАЙДЕННУЮ метку без отклонения из-за соседней метки.
+ * Сначала проверяет радиус 28 px (приоритет видимым категориям и коллекционным меткам),
+ * затем 54 px для крупных событий, головоломок, шаров, посылок и сундуков.
+ */
+export function findManualMarkTarget(
+  places: readonly Place[],
+  x: number,
+  y: number,
+  found: ReadonlySet<number>,
+  activeCategories?: ReadonlySet<string>,
+  restrictDistrictId?: string | null,
+): Place | null {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+
+  const pickBest = (maxRadius: number, predicate: (p: Place) => boolean): Place | null => {
+    let best: Place | null = null;
+    let bestScore = Infinity;
+    for (const p of places) {
+      if (found.has(p.id)) continue;
+      if (restrictDistrictId && p.district !== restrictDistrictId) continue;
+      if (!predicate(p)) continue;
+      const d = Math.hypot(p.fx * 6144 - x, p.fy * 4096 - y);
+      if (d > maxRadius) continue;
+      // Слегка предпочитаем метки, которые сейчас включены в фильтрах.
+      const penalty = activeCategories && !activeCategories.has(p.cat) ? 5 : 0;
+      const score = d + penalty;
+      if (score < bestScore) {
+        bestScore = score;
+        best = p;
+      }
+    }
+    return best;
+  };
+
+  // 1. Плотный радиус (28 px) — любые собираемые метки, события, ресурсы, когнито-пины, уличные слухи.
+  const tight = pickBest(
+    28,
+    (p) => p.cat !== 'landmark' && p.cat !== 'shop',
+  );
+  if (tight) return tight;
+
+  // 2. Расширенный радиус (54 px) — если игрок успел отойти на пару шагов от сундука, события, шара или посылки.
+  const wide = pickBest(54, (p) => WIDE_MANUAL_CATEGORIES.has(p.cat));
+  if (wide) return wide;
+
+  // 3. В самом конце — если прямо под игроком (<= 18 px) активный магазин или ориентир.
+  return pickBest(
+    18,
+    (p) => (p.cat === 'landmark' || p.cat === 'shop') && (!activeCategories || activeCategories.has(p.cat)),
+  );
+}
+
+/**
+ * Быстрая ручная отметка ненайденной точки в подземелье/помещении прямо под игроком.
+ */
+export function findManualIndoorMarkTarget(
+  points: readonly IndoorPoint[],
+  x: number,
+  y: number,
+  found: ReadonlySet<string>,
+  activeFloorId?: string | null,
+): IndoorPoint | null {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || points.length === 0) return null;
+  let best: IndoorPoint | null = null;
+  let bestScore = Infinity;
+  for (const pt of points) {
+    if (found.has(pt.id)) continue;
+    if (pt.cat === 'landmark' || pt.cat === 'dungeon') continue;
+    const rawD = Math.hypot(pt.fx * 6144 - x, pt.fy * 4096 - y);
+    if (rawD > 42) continue;
+    const floorPenalty = activeFloorId && pt.floors && !pt.floors.includes(activeFloorId) ? 6 : 0;
+    const score = rawD + floorPenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      best = pt;
+    }
+  }
+  return best;
+}

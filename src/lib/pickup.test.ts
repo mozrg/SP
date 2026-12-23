@@ -5,6 +5,8 @@ import { expect, test } from 'vitest';
 import type { Place } from './atlas';
 import { LOCATION_BY_ID } from '../data/locations';
 import {
+  findManualIndoorMarkTarget,
+  findManualMarkTarget,
   hasNearbyIndoorPoint,
   matchDelayedPickup,
   matchIndoorPickup,
@@ -284,4 +286,40 @@ test('deduplicated cross-source markers, vault-room back-to-back chests, full-sc
 
   // Audio record (10:12 Magnetic Cymatics: Scent of Death) matches cleanly on scrolled OCR 'record'.
   expect(matchPickup(places, 'record', 3980, 1282)?.id).toBe(104056);
+});
+
+test('manual F8 mark hotkey picks closest uncollected marker right under player (outdoors & sewers)', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  const found = new Set<number>();
+
+  // Standing between two adjacent vault chests (8 px apart) — F8 marks the closest one immediately!
+  const first = findManualMarkTarget(places, 4135, 1501, found);
+  expect(first?.id).toBe(1000000102000);
+  found.add(first!.id);
+
+  // Pressing F8 again right next to the second chest marks it immediately!
+  const second = findManualMarkTarget(places, 4138, 1506, found);
+  expect(second?.id).toBe(1000000102025);
+  found.add(second!.id);
+
+  // Pressing F8 near the third chest marks it immediately!
+  const third = findManualMarkTarget(places, 4131, 1512, found);
+  expect(third?.id).toBe(1000000104010);
+
+  // Standing far away from any marker returns null (no accidental false mark).
+  expect(findManualMarkTarget(places, 50, 50, found)).toBeNull();
+
+  // Underground sewer manual mark picks closest uncollected point on the active floor.
+  const toroid = LOCATION_BY_ID['sewer-central-toroid'];
+  const sewerChest = toroid.points.find((p) => p.id === 'sewer-central-toroid:111653')!;
+  const indoorFound = new Set<string>();
+  expect(
+    findManualIndoorMarkTarget(
+      toroid.points,
+      sewerChest.fx * 6144 + 3,
+      sewerChest.fy * 4096 - 2,
+      indoorFound,
+      '11601',
+    )?.id,
+  ).toBe(sewerChest.id);
 });

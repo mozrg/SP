@@ -1,6 +1,8 @@
 import { DesktopBar } from './components/DesktopBar';
 import { migrateLegacyDiscoveries } from './lib/discoveries';
 import {
+  findManualIndoorMarkTarget,
+  findManualMarkTarget,
   hasNearbyIndoorPoint,
   isTwin,
   matchDelayedIndoorPickup,
@@ -11,6 +13,9 @@ import {
   matchPickupWithTrail,
 } from './lib/pickup';
 import { FLOOR_LOOKUP, loadIndoorFound, saveIndoorFound } from './data/locations';
+import { useI18n } from './lib/i18n';
+import { getDistrictText, getGroupName, getPlaceTitle } from './lib/i18n-data';
+import { SettingsDialog } from './components/SettingsDialog';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Check, PanelLeftOpen, RefreshCw, X } from 'lucide-react';
 import rawPlaces from './data/places.json';
@@ -116,6 +121,7 @@ function collectRecentIds<T>(map: Map<T, number>, now: number): ReadonlySet<T> {
 }
 
 export default function App() {
+  const { lang, t } = useI18n();
   const isDesktop = useMediaQuery(`(min-width: ${MOBILE_BREAKPOINT}px)`);
   const initialSnapshotRef = useRef<PersistedSnapshot | null>(null);
   if (!initialSnapshotRef.current) {
@@ -162,7 +168,9 @@ export default function App() {
 
   const [helpOpen, setHelpOpen] = useState(false);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [hotkeys, setHotkeys] = useState<HotkeyMap>(() => loadHotkeys());
+  const lastPlayerPosRef = useRef<{ x: number; y: number; floorId: string | null; at: number } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const lastToastRef = useRef<ToastState | null>(null);
   const toastIdRef = useRef(0);
@@ -231,14 +239,14 @@ export default function App() {
     () =>
       GROUPS.map((group) => ({
         id: group.id,
-        name: group.name,
+        name: getGroupName(group.id, group.name, lang),
         found: CATEGORIES_BY_GROUP[group.id].reduce(
           (sum, category) => sum + foundByCategory[category.key],
           0,
         ),
         total: TOTALS_BY_GROUP[group.id],
       })),
-    [foundByCategory, TOTALS_BY_GROUP],
+    [foundByCategory, TOTALS_BY_GROUP, lang],
   );
 
   const districtStats = useMemo(() => {
@@ -271,7 +279,9 @@ export default function App() {
   );
 
   const selectedPlace = selectedId !== null ? PLACE_BY_ID.get(selectedId) ?? null : null;
+  const markUnderPlayerRef = useRef<(px?: number, py?: number, floorId?: string | null) => void>(() => {});
   const mapActionsRef = useRef<Record<MapHotkeyAction, () => void>>({
+    mark: () => markUnderPlayerRef.current(),
     search: () => {},
     random: () => {},
     home: () => {},
@@ -292,6 +302,17 @@ export default function App() {
       const [action, category, x, y] = parts;
       if (action === 'ui') return;
       if (action === 'action') {
+        if (category === 'mark') {
+          const mx = parts.length >= 4 ? Number(parts[2]) : NaN;
+          const my = parts.length >= 4 ? Number(parts[3]) : NaN;
+          const mFloor = parts.length >= 5 ? (parts[4] || null) : null;
+          markUnderPlayerRef.current(
+            Number.isFinite(mx) ? mx : undefined,
+            Number.isFinite(my) ? my : undefined,
+            mFloor,
+          );
+          return;
+        }
         const handler = mapActionsRef.current[category as MapHotkeyAction];
         if (handler) handler();
         return;
@@ -303,6 +324,9 @@ export default function App() {
         const py = Number(isFloor ? parts[4] : y);
         const rawDeg = Number(isFloor ? parts[5] : parts[4]);
         const deg = Number.isFinite(rawDeg) ? rawDeg : null;
+        if (Number.isFinite(px) && Number.isFinite(py)) {
+          lastPlayerPosRef.current = { x: px, y: py, floorId, at: Date.now() };
+        }
         const floorInfo = floorId ? FLOOR_LOOKUP[floorId] : null;
         let near: number | null = null;
         let nearIndoorId: string | null = null;
@@ -376,7 +400,7 @@ export default function App() {
               setIndoorFound((previous) => new Set(previous).add(indoorHit.id));
               showToast({
                 kind: 'found',
-                label: 'Найдено · Подземелье',
+                label: t('foundIndoorLabel'),
                 message: indoorHit.title,
                 sub: floorInfo.location.name,
                 icon: indoorHit.cat,
@@ -421,14 +445,16 @@ export default function App() {
           if (twin) next.add(twin.id);
           return next;
         });
+        const placeTitle = getPlaceTitle(place, lang);
+        const distName = getDistrictText(place.district, lang).name;
         showToast({
           kind: 'found',
-          label: 'Найдено',
-          message: place.title,
-          sub: `${DISTRICT_BY_ID[place.district].name} · ${formatCount(nextFoundTotal)} / ${formatCount(TOTAL_PLACES)}`,
+          label: t('foundLabel'),
+          message: placeTitle,
+          sub: `${distName} · ${formatCount(nextFoundTotal)} / ${formatCount(TOTAL_PLACES)}`,
           icon: place.cat,
         });
-        bridge.postMessage(`status:Найдено · ${place.title}`);
+        bridge.postMessage(`status:${t('foundLabel')} · ${placeTitle}`);
         return;
       }
       const place = target && data === String(target.id) ? target : null;
@@ -436,19 +462,21 @@ export default function App() {
       const id = place.id;
       const nextFoundTotal = found.size + 1;
       setFound((previous) => new Set(previous).add(id));
+      const placeTitle = getPlaceTitle(place, lang);
+      const distName = getDistrictText(place.district, lang).name;
       showToast({
         kind: 'found',
-        label: 'Найдено',
-        message: place.title,
-        sub: `${DISTRICT_BY_ID[place.district].name} · ${formatCount(nextFoundTotal)} / ${formatCount(TOTAL_PLACES)}`,
+        label: t('foundLabel'),
+        message: placeTitle,
+        sub: `${distName} · ${formatCount(nextFoundTotal)} / ${formatCount(TOTAL_PLACES)}`,
         icon: place.cat,
       });
-      bridge.postMessage(`status:Найдено · ${place.title}`);
+      bridge.postMessage(`status:${t('foundLabel')} · ${placeTitle}`);
     };
     bridge.addEventListener('message', receive);
     bridge.postMessage(target ? String(target.id) : '');
     return () => bridge.removeEventListener('message', receive);
-  }, [selectedPlace, found, indoorFound, showToast]);
+  }, [selectedPlace, found, indoorFound, showToast, lang, t]);
 
   // ── Районы ────────────────────────────────────────────────────────────────
   const flyToDistrict = useCallback((districtId: DistrictId) => {
@@ -583,16 +611,103 @@ export default function App() {
       const url = new URL(window.location.href);
       url.hash = `p=${place.id}`;
       const copied = await copyTextToClipboard(url.toString());
-      showToast(copied ? 'Ссылка на метку скопирована' : 'Не удалось скопировать ссылку');
+      showToast(copied ? t('linkCopied') : t('linkCopyFailed'));
     },
-    [showToast],
+    [showToast, t],
   );
 
   const handleResetProgress = useCallback(() => {
     setFound(new Set<number>());
     setIndoorFound(new Set<string>());
-    showToast('Прогресс исследования сброшен');
-  }, [showToast]);
+    showToast(t('progressResetToast'));
+  }, [showToast, t]);
+
+  const handleMarkUnderPlayer = useCallback(
+    (explicitX?: number, explicitY?: number, explicitFloorId?: string | null) => {
+      const bridge = (window as Window & { chrome?: { webview?: { postMessage(v: string): void } } })
+        .chrome?.webview;
+      const markPlace = (place: Place) => {
+        const now = Date.now();
+        recentFoundRef.current.set(place.id, now);
+        const twin =
+          place.cat === 'puzzle'
+            ? CATALOG.find((other) => other !== place && isTwin(place, other))
+            : null;
+        if (twin) recentFoundRef.current.set(twin.id, now);
+        const nextTotal = found.size + 1 + (twin && !found.has(twin.id) ? 1 : 0);
+        setFound((previous) => {
+          const next = new Set(previous).add(place.id);
+          if (twin) next.add(twin.id);
+          return next;
+        });
+        const placeTitle = getPlaceTitle(place, lang);
+        const distName = getDistrictText(place.district, lang).name;
+        showToast({
+          kind: 'found',
+          label: t('foundLabel'),
+          message: placeTitle,
+          sub: `${distName} · ${formatCount(nextTotal)} / ${formatCount(TOTAL_PLACES)}`,
+          icon: place.cat,
+        });
+        bridge?.postMessage(`status:${t('foundLabel')} · ${placeTitle}`);
+      };
+
+      // 1. Если открыта карточка ненайденной метки — отмечаем её.
+      if (selectedPlace && !found.has(selectedPlace.id)) {
+        markPlace(selectedPlace);
+        return;
+      }
+
+      // 2. Иначе берём текущие координаты игрока от радара (или последний свежий снимок позиции).
+      const savedPos = lastPlayerPosRef.current;
+      const freshSaved = savedPos && Date.now() - savedPos.at <= 25000 ? savedPos : null;
+      const px = typeof explicitX === 'number' && Number.isFinite(explicitX) ? explicitX : freshSaved?.x;
+      const py = typeof explicitY === 'number' && Number.isFinite(explicitY) ? explicitY : freshSaved?.y;
+      const floorId =
+        typeof explicitX === 'number' && Number.isFinite(explicitX)
+          ? (explicitFloorId ?? null)
+          : (freshSaved?.floorId ?? null);
+
+      if (px === undefined || py === undefined) {
+        showToast(t('manualMarkNoPos'));
+        return;
+      }
+
+      const floorInfo = floorId ? FLOOR_LOOKUP[floorId] : null;
+      if (floorInfo?.location.kind === 'sewer') {
+        const indoorHit = findManualIndoorMarkTarget(
+          floorInfo.location.points,
+          px,
+          py,
+          indoorFound,
+          floorId,
+        );
+        if (indoorHit) {
+          recentIndoorFoundRef.current.set(indoorHit.id, Date.now());
+          setIndoorFound((previous) => new Set(previous).add(indoorHit.id));
+          showToast({
+            kind: 'found',
+            label: t('foundIndoorLabel'),
+            message: indoorHit.title,
+            sub: floorInfo.location.name,
+            icon: indoorHit.cat,
+          });
+          bridge?.postMessage(`status:${t('foundLabel')} · ${indoorHit.title}`);
+          return;
+        }
+      }
+
+      const hit = findManualMarkTarget(CATALOG, px, py, found, activeCategories, restrictDistrictId);
+      if (hit) {
+        markPlace(hit);
+        return;
+      }
+      showToast(t('manualMarkNone'));
+    },
+    [activeCategories, found, indoorFound, lang, restrictDistrictId, selectedPlace, showToast, t],
+  );
+
+  markUnderPlayerRef.current = handleMarkUnderPlayer;
 
   // ── Фильтры ───────────────────────────────────────────────────────────────
   const toggleCategory = useCallback((key: CategoryKey) => {
@@ -678,6 +793,7 @@ export default function App() {
   }, []);
 
   mapActionsRef.current = {
+    mark: () => handleMarkUnderPlayer(),
     search: focusSearch,
     random: handleRandomPlace,
     home: handleHome,
@@ -805,6 +921,11 @@ export default function App() {
 
       const ignoreAlt = location.hostname === 'silvernia.invalid' && hotkeys.interact.vk === 0x12;
 
+      if (matchesCombo(event, hotkeys.mark, { ignoreAlt })) {
+        event.preventDefault();
+        handleMarkUnderPlayer();
+        return;
+      }
       if (matchesCombo(event, hotkeys.search, { ignoreAlt })) {
         event.preventDefault();
         focusSearch();
@@ -864,6 +985,7 @@ export default function App() {
     focusSearch,
     handleCloseCard,
     handleHome,
+    handleMarkUnderPlayer,
     handleRandomPlace,
     hotkeys,
     selectedDistrictId,
@@ -971,6 +1093,7 @@ export default function App() {
         onResetProgress={handleResetProgress}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenDownloads={() => setDownloadsOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
         onHome={handleHome}
       />
 
@@ -1016,21 +1139,21 @@ export default function App() {
             type="button"
             className="sidebar-reopen"
             onClick={() => setSidebarCollapsed(false)}
-            aria-label="Развернуть реестр меток"
-            title="Развернуть реестр"
+            aria-label={t('reopenSidebar')}
+            title={t('reopenSidebar')}
           >
             <PanelLeftOpen size={18} aria-hidden="true" />
-            <span>Реестр меток</span>
+            <span>{t('reopenSidebar')}</span>
             <span className="sidebar-reopen__count">{formatCount(visibleCount)}</span>
           </button>
         )}
 
         {mapImageError && (
           <div className="map-error" role="alert">
-            <span>Не удалось загрузить подложку карты. Проверьте соединение и обновите страницу.</span>
+            <span>{t('mapLoadError')}</span>
             <button type="button" className="secondary-button" onClick={() => window.location.reload()}>
               <RefreshCw size={15} aria-hidden="true" />
-              Обновить
+              {t('refresh')}
             </button>
           </div>
         )}
@@ -1041,16 +1164,16 @@ export default function App() {
               type="button"
               className="district-pill__main"
               onClick={() => openMobilePanel('districts')}
-              title="Выбрать район на карте или в списке"
+              title={t('districtBrowseMode')}
             >
-              <span className="district-pill__name">Режим районов</span>
+              <span className="district-pill__name">{t('districtBrowseMode')}</span>
             </button>
             <button
               type="button"
               className="district-pill__clear"
               onClick={() => setSidebarTab('categories')}
-              aria-label="Выйти из режима районов и показать все метки"
-              title="Показать все метки"
+              aria-label={t('districtResetTitle')}
+              title={t('districtResetTitle')}
             >
               <X size={13} aria-hidden="true" />
             </button>
@@ -1066,10 +1189,10 @@ export default function App() {
               type="button"
               className="district-pill__main"
               onClick={() => setDistrictCardOpen(true)}
-              title="Открыть сведения о районе и настройки фильтра"
+              title={getDistrictText(selectedDistrictId, lang).name}
             >
               <span className="district-pill__roman">{getDistrictRoman(selectedDistrictId)}</span>
-              <span className="district-pill__name">{DISTRICT_BY_ID[selectedDistrictId].name}</span>
+              <span className="district-pill__name">{getDistrictText(selectedDistrictId, lang).name}</span>
               <span className="district-pill__stat">
                 {formatCount(districtStats[selectedDistrictId].found)}/{formatCount(districtStats[selectedDistrictId].total)}
               </span>
@@ -1078,8 +1201,8 @@ export default function App() {
               type="button"
               className="district-pill__clear"
               onClick={clearDistrict}
-              aria-label="Сбросить фильтр района и показать весь город"
-              title="Показать все районы"
+              aria-label={t('districtResetTitle')}
+              title={t('districtResetTitle')}
             >
               <X size={13} aria-hidden="true" />
             </button>
@@ -1131,6 +1254,7 @@ export default function App() {
       </main>
 
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       {location.hostname !== 'silvernia.invalid' && (
         <DownloadsDialog open={downloadsOpen} onClose={() => setDownloadsOpen(false)} />
       )}

@@ -21,8 +21,9 @@ static class Updater {
     const string Manifest = "version.txt";
     const string Program = "Silvernia.exe";
     static readonly Version Current = typeof(Updater).Assembly.GetName().Version;
+    // Dedicated v1.0.0+ release channel folder (isolated from pre-release beta Updates/).
     static readonly string Home = Path.Combine(Environment.GetFolderPath(
-        Environment.SpecialFolder.LocalApplicationData),"SilverniaAtlas","Updates");
+        Environment.SpecialFolder.LocalApplicationData),"SilverniaAtlas","Releases");
 
     static readonly object Sync = new object();
     static PendingRelease pending;
@@ -174,8 +175,24 @@ static class Updater {
 
     public static void Ready() {
         var directory = Path.Combine(Home,Current.ToString());
-        if(!string.Equals(Path.GetDirectoryName(typeof(Updater).Assembly.Location),directory,StringComparison.OrdinalIgnoreCase)) return;
-        try { File.Delete(Path.Combine(directory,"starting")); } catch(IOException) {}
+        if(string.Equals(Path.GetDirectoryName(typeof(Updater).Assembly.Location),directory,StringComparison.OrdinalIgnoreCase)) {
+            try { File.Delete(Path.Combine(directory,"starting")); } catch(IOException) {}
+        }
+        // Keep only the current release and one previous release for rollback to keep disk clean.
+        try {
+            if(!Directory.Exists(Home)) return;
+            var dirs = Directory.GetDirectories(Home)
+                .Where(d => Version.TryParse(Path.GetFileName(d), out _))
+                .OrderByDescending(d => Version.Parse(Path.GetFileName(d)))
+                .Skip(2);
+            foreach(var old in dirs) {
+                if(string.Equals(old, directory, StringComparison.OrdinalIgnoreCase)) continue;
+                try { Directory.Delete(old, true); } catch { }
+            }
+            foreach(var stage in Directory.GetDirectories(Home, "stage-*")) {
+                try { Directory.Delete(stage, true); } catch { }
+            }
+        } catch { }
     }
 
     public static async Task Check(Action<string> notify, Action<string> onState = null) {

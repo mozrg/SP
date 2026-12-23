@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Atlas-Setup</AssemblyName>
+    <ApplicationIcon>..\desktop\atlas.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Atlas for Silver Palace</Product>
+    <Company>Atlas Community</Company>
+    <FileDescription>Atlas Setup — Silvernia Interactive Map &amp; Overlay</FileDescription>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" Condition="'$(PayloadZip)' != '' and Exists('$(PayloadZip)')" />
+  </ItemGroup>
+</Project>

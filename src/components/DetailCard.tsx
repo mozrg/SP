@@ -2,11 +2,18 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { Bookmark, Check, Link2, MapPin, X } from 'lucide-react';
 import {
   DISTRICT_BY_ID,
-  DISTRICT_GROUPS,
   getDistrictRoman,
   type DistrictId,
 } from '../data/districts';
 import { formatCount, type Place } from '../lib/atlas';
+import { useI18n } from '../lib/i18n';
+import {
+  getCategoryText,
+  getDistrictGroupText,
+  getDistrictText,
+  getPlaceDescription,
+  getPlaceTitle,
+} from '../lib/i18n-data';
 import { assetUrl } from '../lib/map';
 
 interface DetailCardProps {
@@ -33,10 +40,15 @@ export function DetailCard({
   onCopyLink,
   onSelectDistrict,
 }: DetailCardProps) {
+  const { lang, t } = useI18n();
   const cardRef = useRef<HTMLElement>(null);
   const category = place.category;
+  const catText = getCategoryText(category, lang);
   const district = DISTRICT_BY_ID[place.district];
-  const group = DISTRICT_GROUPS.find((item) => item.id === district.group);
+  const distText = getDistrictText(place.district, lang);
+  const groupText = getDistrictGroupText(district.group, lang);
+  const title = getPlaceTitle(place, lang);
+  const description = getPlaceDescription(place, lang);
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
@@ -65,11 +77,11 @@ export function DetailCard({
             />
           </span>
           <div className="sp-card__titles">
-            <p className="sp-card__kicker">{category.name}</p>
+            <p className="sp-card__kicker">{catText.name}</p>
             <h2 className="sp-card__title" id="detail-title">
-              {place.title}
+              {title}
             </h2>
-            {place.subtitle && <p className="sp-card__sub">{place.subtitle}</p>}
+            {lang === 'ru' && place.subtitle && <p className="sp-card__sub">{place.subtitle}</p>}
           </div>
         </div>
         <div className="sp-card__tools">
@@ -77,8 +89,8 @@ export function DetailCard({
             type="button"
             className={`sp-card__tool ${isFavorite ? 'is-active' : ''}`}
             aria-pressed={isFavorite}
-            aria-label={isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
-            title={isFavorite ? 'Убрать из избранного' : 'В избранное'}
+            aria-label={isFavorite ? t('removeFavorite') : t('addFavorite')}
+            title={isFavorite ? t('removeFavorite') : t('addFavorite')}
             onClick={onToggleFavorite}
           >
             <Bookmark size={15} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -86,8 +98,8 @@ export function DetailCard({
           <button
             type="button"
             className="sp-card__tool sp-card__tool--close"
-            aria-label="Закрыть карточку"
-            title="Закрыть (Esc)"
+            aria-label={t('close')}
+            title={`${t('close')} (Esc)`}
             onClick={onClose}
           >
             <X size={16} aria-hidden="true" />
@@ -101,20 +113,22 @@ export function DetailCard({
             type="button"
             className="sp-card__district"
             onClick={() => onSelectDistrict?.(place.district)}
-            title={`Показать только метки района «${district.name}»`}
+            title={distText.name}
           >
             <MapPin size={12} aria-hidden="true" />
             <span className="sp-card__district-roman">{getDistrictRoman(place.district)}</span>
-            <span>{district.name}</span>
-            {group && <span className="sp-card__district-group">· {group.name}</span>}
+            <span>{distText.name}</span>
+            <span className="sp-card__district-group">· {groupText.name}</span>
           </button>
-          <span className="sp-card__tag">Сектор {place.sector}</span>
           <span className="sp-card__tag">
-            № {formatCount(place.ordinal)}/{formatCount(categoryTotal)}
+            {t('sectorLabel')} {place.sector}
+          </span>
+          <span className="sp-card__tag">
+            #{formatCount(place.ordinal)}/{formatCount(categoryTotal)}
           </span>
         </div>
 
-        <p className="sp-card__desc">{place.description}</p>
+        <p className="sp-card__desc">{description}</p>
 
         <div className="sp-card__actions">
           <button
@@ -124,17 +138,17 @@ export function DetailCard({
             onClick={onToggleFound}
           >
             <Check size={15} strokeWidth={2.7} aria-hidden="true" />
-            <span>{isFound ? 'Найдено · снять отметку' : 'Отметить найденной'}</span>
+            <span>{isFound ? t('unmarkFound') : t('markFound')}</span>
           </button>
           <button
             type="button"
             className="sp-card__copy"
             onClick={onCopyLink}
-            aria-label="Скопировать ссылку на метку"
-            title="Скопировать ссылку на метку"
+            aria-label={t('copyLink')}
+            title={t('copyLink')}
           >
             <Link2 size={14} aria-hidden="true" />
-            <span>Ссылка</span>
+            <span>{t('copyLink')}</span>
           </button>
         </div>
       </div>

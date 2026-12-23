@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Bookmark, Map as MapIcon, Search, SlidersHorizontal } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import { SidebarContent, type SidebarContentProps, type SidebarTab } from './Sidebar';
 
 export type MobilePanel = 'filters' | 'districts' | 'search' | 'favorites' | null;
@@ -37,6 +38,7 @@ export function MobileDock({
   favoritesCount,
   districtSelected,
 }: MobileDockProps) {
+  const { t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const open = panel !== null;
 
@@ -69,7 +71,7 @@ export function MobileDock({
           onClick={() => togglePanel('filters')}
         >
           <SlidersHorizontal size={15} aria-hidden="true" />
-          <span>Фильтры</span>
+          <span>{t('filters')}</span>
           <span className="mobile-dock__pill">{activeCategoriesCount}</span>
         </button>
 
@@ -82,7 +84,7 @@ export function MobileDock({
           onClick={() => togglePanel('districts')}
         >
           <MapIcon size={15} aria-hidden="true" />
-          <span>Районы</span>
+          <span>{t('districts')}</span>
           {districtSelected && (
             <span
               className="mobile-dock__state-dot"
@@ -99,7 +101,7 @@ export function MobileDock({
           onClick={() => togglePanel('search')}
         >
           <Search size={15} aria-hidden="true" />
-          <span>Поиск</span>
+          <span>{t('search')}</span>
         </button>
 
         <button
@@ -109,7 +111,7 @@ export function MobileDock({
           onClick={() => togglePanel('favorites')}
         >
           <Bookmark size={15} aria-hidden="true" />
-          <span>Избранное</span>
+          <span>{t('favorites')}</span>
           {favoritesCount > 0 && (
             <span className="mobile-dock__pill">{favoritesCount > 99 ? '99+' : favoritesCount}</span>
           )}

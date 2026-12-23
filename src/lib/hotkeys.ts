@@ -9,7 +9,7 @@ export type HotkeyAction =
   | 'zoomOut'
   | 'help';
 
-export const MAP_HOTKEY_ACTIONS = ['search', 'random', 'home', 'zoomIn', 'zoomOut', 'help'] as const;
+export const MAP_HOTKEY_ACTIONS = ['mark', 'search', 'random', 'home', 'zoomIn', 'zoomOut', 'help'] as const;
 export type MapHotkeyAction = (typeof MAP_HOTKEY_ACTIONS)[number];
 
 export interface KeyCombo {
@@ -30,6 +30,8 @@ export interface HotkeyMeta {
   action: HotkeyAction;
   label: string;
   desktopOnly?: boolean;
+  /** Показывать переключатель «Без Alt» в оверлее (для клавиш, работающих прямо во время игры). */
+  supportsNoAlt?: boolean;
   allowModifierOnly?: boolean;
 }
 
@@ -47,21 +49,22 @@ export const HOTKEY_META: readonly HotkeyMeta[] = [
   },
   {
     action: 'mark',
-    label: 'Отметить выбранную метку найденной',
+    label: 'Отметить ближайшую метку под игроком (или выбранную)',
     desktopOnly: true,
+    supportsNoAlt: true,
   },
-  { action: 'zoomIn', label: 'Приблизить карту' },
-  { action: 'zoomOut', label: 'Отдалить карту' },
-  { action: 'search', label: 'Открыть быстрый поиск по меткам' },
-  { action: 'random', label: 'Случайная ненайденная метка' },
-  { action: 'home', label: 'Показать весь город' },
-  { action: 'help', label: 'Открыть справку' },
+  { action: 'zoomIn', label: 'Приблизить карту', supportsNoAlt: true },
+  { action: 'zoomOut', label: 'Отдалить карту', supportsNoAlt: true },
+  { action: 'search', label: 'Открыть быстрый поиск по меткам', supportsNoAlt: true },
+  { action: 'random', label: 'Случайная ненайденная метка', supportsNoAlt: true },
+  { action: 'home', label: 'Показать весь город', supportsNoAlt: true },
+  { action: 'help', label: 'Открыть справку', supportsNoAlt: true },
 ];
 
 export const DEFAULT_HOTKEYS: HotkeyMap = {
   interact: { code: 'AltLeft', ctrl: false, shift: false, alt: false, vk: 0x12, label: 'Alt' },
   toggle: { code: 'KeyM', ctrl: true, shift: true, alt: false, vk: 0x4d, label: 'Ctrl + Shift + M' },
-  mark: { code: 'KeyF', ctrl: true, shift: true, alt: false, vk: 0x46, label: 'Ctrl + Shift + F' },
+  mark: { code: 'F8', ctrl: false, shift: false, alt: false, vk: 0x77, label: 'F8', withoutAlt: true },
   search: { code: 'Slash', ctrl: false, shift: false, alt: false, vk: 0xbf, label: '/', withoutAlt: false },
   random: { code: 'KeyR', ctrl: false, shift: false, alt: false, vk: 0x52, label: 'R', withoutAlt: false },
   home: { code: 'Digit0', ctrl: false, shift: false, alt: false, vk: 0x30, label: '0', withoutAlt: false },
@@ -249,6 +252,17 @@ export function loadHotkeys(): HotkeyMap {
             ? { withoutAlt: typeof item.withoutAlt === 'boolean' ? item.withoutAlt : def.withoutAlt }
             : {}),
         };
+        // Миграция со старого неработающего Ctrl+Shift+F (без withoutAlt) на свободную клавишу F8.
+        if (
+          key === 'mark' &&
+          item.withoutAlt === undefined &&
+          item.code === 'KeyF' &&
+          item.ctrl &&
+          item.shift &&
+          !item.alt
+        ) {
+          out.mark = { ...DEFAULT_HOTKEYS.mark };
+        }
       }
     }
     return out;

@@ -776,14 +776,187 @@
   font-size: 12px;
 }
 
-/* ── Место под 5 кнопок (включая «Клавиши») в шапке оверлея ──────────────── */
+/* ── Место под 6 кнопок (Настройки, Клавиши, Справка, Свернуть, Размер, Закрыть) ── */
 .overlay-mode .app > header.topbar {
-  padding-right: 170px;
+  padding-right: 190px;
 }
 
 .overlay-mode .app .window-tools button {
-  min-width: 30px;
+  min-width: 28px;
+  padding: 0 4px;
+}
+
+/* ── Диалог настроек и выбора языка ─────────────────────────────────────── */
+.game-dialog.sp-settings-dialog {
+  width: min(410px, 94vw);
+  max-height: calc(100vh - 16px);
+  padding: 0 14px 14px;
+  border: 1px solid rgba(206, 166, 106, 0.56);
+  border-radius: 8px;
+  background: #121b2a;
+  color: #efe5d1;
+}
+
+.sp-settings__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0 8px !important;
+  border-bottom: 1px solid rgba(206, 166, 106, 0.2);
+  font-size: 18px !important;
+}
+
+.sp-settings__head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #f6ead4;
+  font-family: var(--font-display);
+  font-size: 19px;
+}
+
+.sp-settings__head-title svg {
+  color: #d8b474;
+}
+
+.sp-settings__ver {
+  padding: 2px 6px;
+  border: 1px solid rgba(206, 166, 106, 0.32);
+  border-radius: 4px;
+  background: rgba(206, 166, 106, 0.12);
+  color: #e6c68b;
+  font: 500 10.5px/1.1 var(--font-mono);
+}
+
+.sp-settings__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.sp-settings__label {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  color: #f5ebd7;
+  font: 600 12.5px/1.2 var(--font-ui);
+}
+
+.sp-settings__hint {
+  margin: 3px 0 8px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  color: #93a1ba;
+  font: 400 11px/1.35 var(--font-ui);
+}
+
+.sp-lang-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.game-dialog .sp-lang-btn,
+.sp-lang-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid rgba(235, 226, 210, 0.12);
+  border-radius: 6px;
+  background: rgba(22, 32, 48, 0.82);
+  color: #dfd7c7;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.game-dialog .sp-lang-btn:hover,
+.sp-lang-btn:hover {
+  border-color: rgba(216, 180, 116, 0.45);
+  background: rgba(31, 44, 66, 0.94);
+}
+
+.game-dialog .sp-lang-btn.is-active,
+.sp-lang-btn.is-active {
+  border-color: rgba(226, 191, 132, 0.72);
+  background: rgba(206, 166, 106, 0.16);
+  color: #fff4de;
+}
+
+.sp-lang-btn__short {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 24px;
   padding: 0 5px;
+  border: 1px solid rgba(206, 166, 106, 0.32);
+  border-radius: 4px;
+  background: rgba(12, 18, 30, 0.85);
+  color: #e6c68b;
+  font: 600 10px/1 var(--font-mono);
+}
+
+.sp-lang-btn__names {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sp-lang-btn__names strong {
+  font: 600 12px/1.2 var(--font-ui);
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-lang-btn__names span {
+  font: 400 10px/1.15 var(--font-ui);
+  color: #8c9ab2;
+}
+
+.sp-lang-btn__check {
+  flex: none;
+  color: #7fdcd1;
+}
+
+.sp-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(235, 226, 210, 0.1);
+}
+
+.game-dialog .sp-settings__action-btn,
+.sp-settings__action-btn {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(206, 166, 106, 0.34);
+  border-radius: 5px;
+  background: rgba(22, 32, 48, 0.88);
+  color: #efe4ce;
+  font: 500 11.5px/1 var(--font-ui);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.game-dialog .sp-settings__action-btn:hover,
+.sp-settings__action-btn:hover {
+  border-color: rgba(232, 198, 134, 0.65);
+  background: rgba(206, 166, 106, 0.16);
 }
 
 /* ── Компактная подсказка горячих клавиш в подвале листа и в диалоге ─────── */

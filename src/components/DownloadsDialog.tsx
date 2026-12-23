@@ -8,8 +8,9 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 
-export const APP_VERSION = '1.5.3';
+export const APP_VERSION = '1.0.0';
 
 const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
@@ -22,6 +23,8 @@ export interface ReleaseEntry {
   publishedAt: string;
   sizeBytes: number;
   downloadUrl: string;
+  installerUrl?: string;
+  installerSizeBytes?: number;
   mirrorUrl?: string;
   releaseUrl: string;
   downloads?: number;
@@ -30,17 +33,36 @@ export interface ReleaseEntry {
 
 const ghZip = (tag: string) =>
   `https://github.com/mozrg/SP/releases/download/${tag}/Silvernia-Windows-x64.zip`;
+const ghExe = (tag: string) =>
+  `https://github.com/mozrg/SP/releases/download/${tag}/Atlas-Setup.exe`;
 const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`;
 
 const FALLBACK_RELEASES: ReleaseEntry[] = [
   {
-    tag: 'v1.5.3',
-    version: '1.5.3',
-    name: 'Атлас 1.5.3',
-    publishedAt: '2026-12-23T14:00:00Z',
+    tag: 'v1.0.0',
+    version: '1.0.0',
+    name: 'Атлас 1.0.0 — Релиз с установщиком',
+    publishedAt: '2026-12-23T15:30:00Z',
     sizeBytes: 38200000,
     downloadUrl: FAST_LATEST_URL,
-    mirrorUrl: ghZip('v1.5.3'),
+    installerUrl: ghExe('v1.0.0'),
+    installerSizeBytes: 38600000,
+    mirrorUrl: ghZip('v1.0.0'),
+    releaseUrl: ghTag('v1.0.0'),
+    notes: [
+      'Фирменный установщик для Windows (Atlas-Setup.exe) с выбором языка, ярлыками на Рабочем столе и в меню «Пуск», а также чистым удалением через «Приложения и возможности».',
+      'Полная мультиязычность (Русский, English, 简体中文, 日本語, 한국어) — выбор языка в установщике и мгновенная смена в окне «Настройки» без перезапуска.',
+      'Быстрый запуск и экран загрузки: нативный сплеш-экран с логотипом и прогрессом с первой миллисекунды, отложенный прогрев радара и хеш-кэш SIFT (не перестраивается после обновлений).',
+      'Исправлена горячая клавиша быстрой отметки метки (по умолчанию F8 — не конфликтует с управлением игры, работает без Alt): отмечает ближайшую метку прямо под игроком (на улице и в подземельях).',
+    ],
+  },
+  {
+    tag: 'v1.5.3',
+    version: '1.5.3',
+    name: 'Атлас 1.5.3 (beta)',
+    publishedAt: '2026-12-23T14:00:00Z',
+    sizeBytes: 37630964,
+    downloadUrl: ghZip('v1.5.3'),
     releaseUrl: ghTag('v1.5.3'),
     notes: [
       'Удалены дубликаты меток из разных источников каталога (включая сундук № 108007 и «Запуск спинотрода») с сохранением алиасов — исчезла ошибка «Нет однозначной точки рядом».',
@@ -258,9 +280,14 @@ function parseNotes(body: string | undefined, fallback: string[]): string[] {
   return lines.length > 0 ? lines.slice(0, 8) : fallback;
 }
 
-function compareSemverDesc(a: string, b: string): number {
-  const pa = a.replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
-  const pb = b.replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+function compareReleasesDesc(a: ReleaseEntry, b: ReleaseEntry): number {
+  if (a.version === APP_VERSION && b.version !== APP_VERSION) return -1;
+  if (b.version === APP_VERSION && a.version !== APP_VERSION) return 1;
+  const ta = Date.parse(a.publishedAt) || 0;
+  const tb = Date.parse(b.publishedAt) || 0;
+  if (ta !== tb) return tb - ta;
+  const pa = a.version.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.version.split('.').map((n) => Number.parseInt(n, 10) || 0);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const diff = (pb[i] ?? 0) - (pa[i] ?? 0);
     if (diff !== 0) return diff;
@@ -269,14 +296,14 @@ function compareSemverDesc(a: string, b: string): number {
 }
 
 function formatSize(bytes: number): string {
-  if (!bytes || bytes <= 0) return '≈ 35 МБ';
-  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
+  if (!bytes || bytes <= 0) return '≈ 38 MB';
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return '';
-  return dt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+  return dt.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function mergeReleases(apiItems: GithubReleaseApi[]): ReleaseEntry[] {
@@ -288,24 +315,27 @@ function mergeReleases(apiItems: GithubReleaseApi[]): ReleaseEntry[] {
     const tag = raw.tag_name;
     const version = tag.replace(/^v/i, '');
     const zip = raw.assets?.find((a) => a.name?.toLowerCase().endsWith('.zip'));
-    if (!zip?.browser_download_url) continue;
+    const exe = raw.assets?.find((a) => a.name?.toLowerCase().endsWith('.exe'));
+    if (!zip?.browser_download_url && !exe?.browser_download_url) continue;
     const existing = byTag.get(tag);
     const isCurrentSiteBuild = version === APP_VERSION;
     byTag.set(tag, {
       tag,
       version,
-      name: raw.name?.trim() || existing?.name || `Атлас Сильвернии ${version}`,
+      name: raw.name?.trim() || existing?.name || `Atlas ${version}`,
       publishedAt: raw.published_at || existing?.publishedAt || '',
-      sizeBytes: zip.size || existing?.sizeBytes || 0,
-      downloadUrl: isCurrentSiteBuild ? FAST_LATEST_URL : zip.browser_download_url,
-      mirrorUrl: isCurrentSiteBuild ? zip.browser_download_url : undefined,
+      sizeBytes: zip?.size || exe?.size || existing?.sizeBytes || 0,
+      downloadUrl: isCurrentSiteBuild ? FAST_LATEST_URL : (zip?.browser_download_url ?? exe!.browser_download_url!),
+      installerUrl: exe?.browser_download_url ?? existing?.installerUrl,
+      installerSizeBytes: exe?.size ?? existing?.installerSizeBytes,
+      mirrorUrl: isCurrentSiteBuild ? zip?.browser_download_url : undefined,
       releaseUrl: raw.html_url || ghTag(tag),
-      downloads: zip.download_count,
+      downloads: (zip?.download_count ?? 0) + (exe?.download_count ?? 0),
       notes: parseNotes(raw.body, existing?.notes ?? []),
     });
   }
 
-  return Array.from(byTag.values()).sort((a, b) => compareSemverDesc(a.version, b.version));
+  return Array.from(byTag.values()).sort(compareReleasesDesc);
 }
 
 interface DownloadsDialogProps {
@@ -314,6 +344,7 @@ interface DownloadsDialogProps {
 }
 
 export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
+  const { locale, t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [releases, setReleases] = useState<ReleaseEntry[]>(() => cachedReleases ?? FALLBACK_RELEASES);
   const [syncing, setSyncing] = useState(false);
@@ -375,23 +406,23 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
       <div className="downloads-dialog__surface">
         <div className="downloads-dialog__head">
           <div>
-            <p className="downloads-dialog__kicker">Оверлей для Windows 10 / 11 x64</p>
+            <p className="downloads-dialog__kicker">{t('dlKicker')}</p>
             <h2 className="downloads-dialog__title" id="downloads-dialog-title">
-              Загрузка Атласа
+              {t('dlTitle')}
             </h2>
           </div>
           <div className="downloads-dialog__head-right">
             {syncing && (
-              <span className="downloads-dialog__sync" title="Синхронизация со списком релизов GitHub">
+              <span className="downloads-dialog__sync">
                 <RefreshCw size={12} className="is-spinning" aria-hidden="true" />
-                Обновляем…
+                {t('dlSyncing')}
               </span>
             )}
             <button
               type="button"
               className="icon-button"
               onClick={onClose}
-              aria-label="Закрыть окно загрузки"
+              aria-label={t('close')}
             >
               <X size={20} aria-hidden="true" />
             </button>
@@ -400,17 +431,17 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
 
         <div className="downloads-dialog__scroll">
           {latest && (
-            <section className="release-hero" aria-label="Последняя версия">
+            <section className="release-hero" aria-label={t('dlLatestBadge')}>
               <div className="release-hero__top">
                 <div className="release-hero__badges">
                   <span className="release-tag release-tag--latest">{latest.tag}</span>
                   <span className="release-pill">
                     <CheckCircle2 size={12} aria-hidden="true" />
-                    Актуальная версия
+                    {t('dlLatestBadge')}
                   </span>
                 </div>
                 <span className="release-meta">
-                  {formatDate(latest.publishedAt)} · {formatSize(latest.sizeBytes)}
+                  {formatDate(latest.publishedAt, locale)} · {formatSize(latest.installerSizeBytes ?? latest.sizeBytes)}
                 </span>
               </div>
 
@@ -425,38 +456,51 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
               )}
 
               <div className="release-hero__actions">
-                <a
-                  className="release-cta"
-                  href={latest.downloadUrl}
-                  download={`Silvernia-${latest.tag}-Windows-x64.zip`}
-                >
-                  <Download size={17} aria-hidden="true" />
-                  <span>Скачать {latest.tag} (ZIP · {formatSize(latest.sizeBytes)})</span>
-                </a>
-                {latest.mirrorUrl && (
+                {latest.installerUrl ? (
+                  <>
+                    <a
+                      className="release-cta"
+                      href={latest.installerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Download size={17} aria-hidden="true" />
+                      <span>
+                        {t('dlInstallerCta', {
+                          tag: latest.tag,
+                          size: formatSize(latest.installerSizeBytes ?? latest.sizeBytes),
+                        })}
+                      </span>
+                    </a>
+                    <a
+                      className="release-mirror"
+                      href={latest.downloadUrl}
+                      download={`Silvernia-${latest.tag}-Windows-x64.zip`}
+                    >
+                      <FolderArchive size={15} aria-hidden="true" />
+                      <span>{t('dlPortableZip')}</span>
+                    </a>
+                  </>
+                ) : (
                   <a
-                    className="release-mirror"
-                    href={latest.mirrorUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    className="release-cta"
+                    href={latest.downloadUrl}
+                    download={`Silvernia-${latest.tag}-Windows-x64.zip`}
                   >
-                    <FolderArchive size={15} aria-hidden="true" />
-                    <span>GitHub</span>
+                    <Download size={17} aria-hidden="true" />
+                    <span>{t('download')} {latest.tag} (ZIP · {formatSize(latest.sizeBytes)})</span>
                   </a>
                 )}
               </div>
 
-              <p className="release-steps">
-                <strong>Установка:</strong> распакуйте архив в любую папку и запустите{' '}
-                <code>Silvernia.exe</code> — дальнейшие обновления приходят автоматически.
-              </p>
+              <p className="release-steps">{t('dlInstallSteps')}</p>
             </section>
           )}
 
-          <section className="release-archive" aria-label="Предыдущие версии">
+          <section className="release-archive" aria-label={t('dlAllVersions')}>
             <div className="release-archive__head">
-              <h3>Все версии</h3>
-              <span>{releases.length} выпусков</span>
+              <h3>{t('dlAllVersions')}</h3>
+              <span>{t('dlReleasesCount', { n: releases.length })}</span>
             </div>
 
             <ul className="release-list" role="list">
@@ -469,27 +513,24 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
                         <span className="release-row__name">{rel.name}</span>
                       </div>
                       <span className="release-row__meta">
-                        {formatDate(rel.publishedAt)} · {formatSize(rel.sizeBytes)}
-                        {typeof rel.downloads === 'number' && rel.downloads > 0
-                          ? ` · ${rel.downloads} скач.`
-                          : ''}
+                        {formatDate(rel.publishedAt, locale)} · {formatSize(rel.sizeBytes)}
                       </span>
                     </div>
                     <a
                       className="release-row__btn"
-                      href={rel.downloadUrl}
-                      download={`Silvernia-${rel.tag}-Windows-x64.zip`}
-                      title={`Скачать ${rel.tag}`}
+                      href={rel.installerUrl ?? rel.downloadUrl}
+                      download={rel.installerUrl ? undefined : `Silvernia-${rel.tag}-Windows-x64.zip`}
+                      title={`${t('download')} ${rel.tag}`}
                     >
                       <Download size={14} aria-hidden="true" />
-                      <span>Скачать</span>
+                      <span>{t('download')}</span>
                     </a>
                   </div>
 
                   {rel.notes.length > 0 && (
                     <details className="release-row__details">
                       <summary>
-                        <span>Что изменилось</span>
+                        <span>{t('dlChangelog')}</span>
                         <ChevronDown size={13} aria-hidden="true" />
                       </summary>
                       <ul className="release-notes release-notes--compact">
@@ -506,14 +547,14 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
         </div>
 
         <div className="downloads-dialog__foot">
-          <p>Прогресс находок и избранное сохраняются при обновлении между версиями.</p>
+          <p>{t('dlFootNote')}</p>
           <a
             className="text-link"
             href={RELEASES_PAGE}
             target="_blank"
             rel="noopener noreferrer"
           >
-            Все релизы на GitHub
+            {t('dlAllOnGithub')}
             <ExternalLink size={13} aria-hidden="true" />
           </a>
         </div>
