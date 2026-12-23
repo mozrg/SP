@@ -129,6 +129,23 @@ static class Locator {
         return bezelMean - rimMean >= 10.0 || bezelMean - outerMean >= 12.0;
     }
 
+    // Detects the dimmed full-screen document/letter reader overlay right after pressing F:
+    // the circular minimap bezel disappears and the top-left corner becomes uniformly dark.
+    public static bool LooksDarkReadingScreen(Bitmap image) {
+        if(image == null || image.Width < 32 || image.Height < 32) return false;
+        using var bgr = BitmapToBgr(image);
+        using var resized = bgr.Width == 160 && bgr.Height == 160 ? null : new Mat();
+        Mat src = bgr;
+        if(resized != null) {
+            Cv2.Resize(bgr, resized, new Size(160, 160), 0, 0, InterpolationFlags.Area);
+            src = resized;
+        }
+        using var gray = new Mat();
+        Cv2.CvtColor(src, gray, ColorConversionCodes.BGR2GRAY);
+        if(HasMiniBezel(gray)) return false;
+        return Cv2.Mean(gray).Val0 < 55.0;
+    }
+
     // Exclude bright white quest rings/trails, cyan/blue HUD badges and pure-black diamond borders
     // from outdoor SIFT and NCC so 4-5 overlapping map pins never blind the outdoor tracker.
     static Mat BuildOutdoorCleanMask(Mat miniBgr, Mat miniGray) {

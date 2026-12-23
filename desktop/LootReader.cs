@@ -18,14 +18,16 @@ sealed class LootReader {
     readonly System.Threading.SemaphoreSlim gate = new System.Threading.SemaphoreSlim(1);
 
     // Match the item name only in a reward line, never a quest instruction.
+    // Right-side loot rows scroll long Russian names in a ~12-char marquee box,
+    // so patterns must also match mid-scroll fragments and serif OCR variants.
     static readonly (string pattern,string key)[] names = {
-        ("золот[а-я]* омел|gold mistletoe", "gold-mistletoe"),
-        ("улитк[а-я]* в банк|can conch", "can-conch"),
-        ("электр[а-я]*[ -]?ядр|electrified core", "electrified-core"),
-        ("бел[а-я]* пес[оак]|whitesand", "whitesand"),
-        ("пес[оак][а-я]* когнито|когнито[ -]?пес|cognito sand", "cognito-sand"),
-        ("потерянн[а-я]* посылк|ерянн[а-я]* пос[ыь]|lost package", "lost-package"),
-        ("аудиозапис|магнитн[а-я]* киматик|пластинк|magnetic cymatics", "record"),
+        ("золот[а-я]* омел|отая омел|омел[аы]?\\b|gold mistletoe", "gold-mistletoe"),
+        ("улитк[а-я]* в|итк[а-я]* в бан|can conch", "can-conch"),
+        ("электр[а-я]*[ -]?ядр|наэлектр|ованн[а-я]* ядр|electrified core", "electrified-core"),
+        ("бел[а-я]* пес[оак]|лый пес[оак]|перерабатыв|батываем[а-я]* б|whitesand", "whitesand"),
+        ("пес[оак][а-я]* когнито|ок когнито|когнито[ -]?пес|cognito sand", "cognito-sand"),
+        ("потерянн[а-я]* посылк|ерянн[а-я]* пос[ыь]|нная посыл|lost package", "lost-package"),
+        ("аудиозапис|магнитн|[мгк]нитн[аоял]{1,3}\\s+ки|\\bки[,.]?м[аал]|киматик|пластинк|magnetic cymatics", "record"),
         ("документ|записк|дневник|письм[оа]|объявлен|document", "document"),
         ("унци|оунс|ounce", "ounce"),
         ("воздушн[а-я]* шар|air balloon", "balloon"),
@@ -77,7 +79,7 @@ sealed class LootReader {
         // Normal chests, safes, and combat rewards also list Ounces alongside Reputation/Reactor Crystals.
         // Only treat standalone Ounces pickups as an "ounce" collectible.
         bool hasMajorLoot = list.Any(raw => Regex.IsMatch(raw.ToLowerInvariant().Replace('ё','е'),
-            @"репутац|кристалл|reputation|crystal"));
+            @"репутац|кристалл|реактор|актора|reputation|crystal"));
         int header = 0;
         foreach(var raw in list) {
             var line = raw.ToLowerInvariant().Replace('ё','е').Trim();

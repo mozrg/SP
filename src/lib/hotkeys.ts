@@ -50,11 +50,11 @@ export const HOTKEY_META: readonly HotkeyMeta[] = [
     label: 'Отметить выбранную метку найденной',
     desktopOnly: true,
   },
+  { action: 'zoomIn', label: 'Приблизить карту' },
+  { action: 'zoomOut', label: 'Отдалить карту' },
   { action: 'search', label: 'Открыть быстрый поиск по меткам' },
   { action: 'random', label: 'Случайная ненайденная метка' },
   { action: 'home', label: 'Показать весь город' },
-  { action: 'zoomIn', label: 'Приблизить карту' },
-  { action: 'zoomOut', label: 'Отдалить карту' },
   { action: 'help', label: 'Открыть справку' },
 ];
 

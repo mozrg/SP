@@ -278,6 +278,7 @@ class Overlay : Form {
                 }
                 rewards.Reset();
                 interaction.Reset();
+                fReadAt = 0;
                 Status = automatic ? (inGame ? "Игра подключена" : "Ожидание игры") : "Пауза";
                 break;
             case "min": WindowState = FormWindowState.Minimized; break;
@@ -567,6 +568,7 @@ class Overlay : Form {
             if(!nextIsOverlay && !nextInGame) {
                 interaction.Reset();
                 rewards.Reset();
+                fReadAt = 0;
                 generation++;
                 lock(trackStateLock) {
                     lastLocatedAt = 0;
@@ -653,17 +655,49 @@ class Overlay : Form {
                 trackGeneration = generation;
             }
             trackActive = true;
-            if(edge) interaction.Press(now);
+            if(edge) {
+                interaction.Press(now);
+                rewards.Press(now);
+                notices.Remove("chest");
+                notices.Remove("small-reward");
+                notices.Remove("loot-reward");
+                notices.Remove("record");
+                notices.Remove("document");
+                notices.Remove("document-read");
+            }
             using var frame = CaptureScreen(hint);
             var prompt = Prompt.Read(frame);
             if(prompt != null) { lastPrompt = prompt; lastPromptAt = now; }
             else if(edge && lastPrompt != null && now - lastPromptAt <= 350) prompt = lastPrompt;
             if(edge || prompt == "chest" || prompt == "search" || prompt == "safe" || prompt == "interact")
                 RecordActionSpot(now, edge ? (prompt ?? "f-press") : prompt, edge);
+            if(edge && prompt != "chest" && prompt != "safe" && prompt != "search" && prompt != "dialog") {
+                lock(trackStateLock) {
+                    if(lastPosition.HasValue && lastLocatedAt > 0 && now - lastLocatedAt <= 450) {
+                        fReadAt = now;
+                        fReadPos = lastPosition.Value;
+                        fReadFloorId = lastFloorId;
+                    }
+                }
+            }
             using var crop = CaptureScreen(map);
             var mini = Encode(crop);
             lastMini = mini;
-            if(GetForegroundWindow() != window) { trackActive = false; interaction.Reset(); rewards.Reset(); return; }
+            if(GetForegroundWindow() != window) { trackActive = false; interaction.Reset(); rewards.Reset(); fReadAt = 0; return; }
+            if(fReadAt > 0) {
+                long elapsedRead = now - fReadAt;
+                if(elapsedRead > 1500) {
+                    fReadAt = 0;
+                } else if(elapsedRead >= 120 && Locator.LooksDarkReadingScreen(crop)) {
+                    var readPos = fReadPos;
+                    var readFloor = fReadFloorId;
+                    fReadAt = 0;
+                    if(!(notices.TryGetValue("document-read", out long lastDoc) && now - lastDoc < 1900)) {
+                        notices["document-read"] = now;
+                        SendPickup("document-read", readPos, readFloor, now);
+                    }
+                }
+            }
             rewards.Observe(prompt,mini,now);
             var completed = interaction.Observe(prompt,mini,now);
             if(completed != null) ProcessAction(completed);
@@ -854,8 +888,12 @@ class Overlay : Form {
                 .SequenceEqual(new[]{"teleporter"}))
                 throw new InvalidDataException("Ошибка Когнито-пина");
             if(!LootReader.Rewards(new[]{"Унции ×500"}).SequenceEqual(new[]{"ounce"}) ||
-               LootReader.Rewards(new[]{"Кристалл реактора ×20","Унции ×4000","Репутация ×40"}).Any())
+               LootReader.Rewards(new[]{"Кристалл реактора ×20","Унции ×4000","Репутация ×40"}).Any() ||
+               LootReader.Rewards(new[]{"актора К x10","Унции x2000"}).Any())
                 throw new InvalidDataException("Ошибка фильтра унций");
+            if(!LootReader.Rewards(new[]{"КНИТНЛЯ КИ,ма х 1","кимлт' х 1","Перерабатыва × 1","Наэлектризов × 1"})
+                .SequenceEqual(new[]{"record","record","whitesand","electrified-core"}))
+                throw new InvalidDataException("Ошибка прокрутки названий наград");
             var state = new Interaction();
             var bytes = Locator.TestFrame();
             state.Observe("chest",bytes,1);
@@ -892,9 +930,10 @@ class Overlay : Form {
     }
 
     OpenCvSharp.Point? lastPosition, candidate;
-    string lastFloorId, lastPrompt;
+    string lastFloorId, lastPrompt, fReadFloorId;
     byte[] lastMini;
-    long lastLocatedAt, lastPromptAt;
+    long lastLocatedAt, lastPromptAt, fReadAt;
+    OpenCvSharp.Point fReadPos;
     readonly List<(long time,OpenCvSharp.Point pos,string floorId)> trail = new List<(long,OpenCvSharp.Point,string)>();
     readonly List<(long time,OpenCvSharp.Point pos,string floorId,string kind,bool isPress)> actionSpots = new List<(long,OpenCvSharp.Point,string,string,bool)>();
     static double Distance(OpenCvSharp.Point a,OpenCvSharp.Point b) =>

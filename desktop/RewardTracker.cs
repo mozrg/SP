@@ -29,6 +29,12 @@ sealed class RewardTracker {
         lastReceipt = expires = lockBannerUntil = taskUntil = bannerUntil = previousTime = chestTime = pendingLootAt = 0;
     }
 
+    public void Press(long now) {
+        // Pressing F after an earlier receipt can open an immediately adjacent chest while
+        // the previous loot feed is still fading out.
+        if(showing && now - lastReceipt >= 400) showing = false;
+    }
+
     public void Observe(string prompt,byte[] mini,long now) {
         if(prompt != "chest" && prompt != "search" && prompt != "safe") return;
         if(prompt == "chest") {

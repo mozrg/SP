@@ -27,7 +27,7 @@ const catalog = buildCatalog(rows);
 const counts = countByCategory(catalog);
 
 const EXPECTED_COUNTS = {
-  chest: 308,
+  chest: 307,
   'gold-mistletoe': 89,
   'can-conch': 77,
   'electrified-core': 74,
@@ -44,7 +44,7 @@ const EXPECTED_COUNTS = {
   observation: 129,
   balloon: 27,
   mailbox: 64,
-  puzzle: 152,
+  puzzle: 151,
   record: 37,
   story: 14,
   adversary: 12,
@@ -53,15 +53,15 @@ const EXPECTED_COUNTS = {
 } as const;
 
 describe('каталог меток', () => {
-  it('содержит 1494 метки в городе и 23 категории', () => {
-    expect(catalog).toHaveLength(1494);
+  it('содержит 1492 метки в городе и 23 категории', () => {
+    expect(catalog).toHaveLength(1492);
     expect(CATEGORIES).toHaveLength(23);
     expect(Object.keys(counts)).toHaveLength(23);
   });
 
   it('количество меток в каждой категории совпадает с очищенным набором', () => {
     expect(counts).toEqual(EXPECTED_COUNTS);
-    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(1494);
+    expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(1492);
   });
 
   it('не содержит меток за пределами города (в воде)', () => {
@@ -100,7 +100,7 @@ describe('каталог меток', () => {
       expect(seenIds.has(place.id)).toBe(false);
       seenIds.add(place.id);
     }
-    expect(seenIds.size).toBe(1494);
+    expect(seenIds.size).toBe(1492);
   });
 
   it('локализует именованные места и нумерует остальные метки', () => {
@@ -115,7 +115,7 @@ describe('каталог меток', () => {
     const chests = catalog.filter((place) => place.cat === 'chest');
     expect(chests[0].ordinal).toBe(1);
     expect(chests[0].title).toMatch(/сундук № 1$/i);
-    expect(chests.at(-1)?.ordinal).toBe(308);
+    expect(chests.at(-1)?.ordinal).toBe(307);
 
     const pin = catalog.find((place) => place.cat === 'teleporter');
     expect(pin?.title).toMatch(/^Когнито-пин № \d+$/);

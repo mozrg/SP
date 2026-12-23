@@ -102,5 +102,11 @@ static class ReplayTests {
         Check(700200,RewardSignals.Loot,"chest",first);
         tracker.Observe("chest",opened,700600);
         Check(700800,RewardSignals.Loot,"chest",opened);
+        // Fast F press on an adjacent chest resets showing even if the prompt frame was missed.
+        tracker.Reset();
+        tracker.Observe("chest",first,710000);
+        Check(710200,RewardSignals.Loot,"chest",first);
+        tracker.Press(710700);
+        Check(710800,RewardSignals.Loot | RewardSignals.TenReputation,"small-reward",moved);
     }
 }

@@ -811,22 +811,52 @@
 
 .game-dialog.game-dialog--keys {
   width: min(468px, 95vw);
+  max-height: calc(100vh - 14px);
+  padding: 0 12px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(206, 166, 106, 0.58) rgba(10, 15, 26, 0.45);
+}
+
+.game-dialog.game-dialog--keys::-webkit-scrollbar {
+  width: 6px;
+}
+
+.game-dialog.game-dialog--keys::-webkit-scrollbar-track {
+  background: rgba(10, 15, 26, 0.45);
+}
+
+.game-dialog.game-dialog--keys::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(206, 166, 106, 0.55);
+}
+
+.game-dialog.game-dialog--keys::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 198, 134, 0.78);
+}
+
+.game-dialog.game-dialog--keys > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 0 6px;
+  background: #141e2c;
+  font-size: 19px;
 }
 
 .sp-hotkeys {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-top: 4px;
+  gap: 2px;
+  padding-top: 2px;
 }
 
 .sp-hotkeys__hint {
-  margin: 0 0 6px !important;
+  margin: 0 0 4px !important;
   padding: 0 !important;
   border: 0 !important;
   color: #9aa7bf;
-  font-size: 11.5px;
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 .sp-hotkeys__row {
@@ -834,11 +864,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 0;
+  padding: 4px 0;
   border-top: 1px solid rgba(235, 226, 210, 0.1);
   color: #dfd7c7;
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 11.5px;
+  line-height: 1.25;
 }
 
 .sp-hotkeys__row > span {
@@ -1045,6 +1075,24 @@
   .district-pill {
     top: 14px;
     left: calc(var(--sidebar-w, 360px) + 26px);
+  }
+}
+
+/* Не перекрываем плашкой района подсказку «Рядом · …» */
+.map-shell--district-selected .map-nearby,
+.map-shell--browsing-districts .map-nearby {
+  top: 44px;
+}
+
+@media (min-width: 900px) {
+  .map-shell--sidebar-open .map-nearby {
+    left: calc(var(--sidebar-w, 360px) + 26px);
+    top: 14px;
+  }
+
+  .map-shell--sidebar-open.map-shell--district-selected .map-nearby,
+  .map-shell--sidebar-open.map-shell--browsing-districts .map-nearby {
+    top: 48px;
   }
 }
 

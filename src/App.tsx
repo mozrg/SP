@@ -64,6 +64,7 @@ const REWARD_NAMES: Record<string, string> = {
   'loot-reward': 'награда',
   'lock-reward': 'сейф',
   'puzzle-reward': 'головоломка',
+  'document-read': 'документ',
   cache: 'тайник',
 };
 
@@ -103,7 +104,7 @@ interface ToastState {
 
 type ToastInput = string | Omit<ToastState, 'id'>;
 
-const RECENT_PICKUP_WINDOW_MS = 6000;
+const RECENT_PICKUP_WINDOW_MS = 2200;
 
 function collectRecentIds<T>(map: Map<T, number>, now: number): ReadonlySet<T> {
   const recent = new Set<T>();
@@ -385,6 +386,7 @@ export default function App() {
             return;
           }
           if (hasNearbyIndoorPoint(floorInfo.location.points, px, py, 35)) {
+            if (category === 'document-read') return;
             const label = REWARD_NAMES[category] ?? CATEGORIES.find(item => item.key === category)?.singular ?? 'награда';
             bridge.postMessage(category === 'interact'
               ? `status:Действие без отметки (${mainParts[2]}, ${mainParts[3]})`
@@ -398,7 +400,7 @@ export default function App() {
           matchPickupWithTrail(CATALOG, category, px, py, trail, undefined, matchOpts) ??
           matchDelayedPickup(CATALOG, category, lagTrail, matchOpts);
         if (!place || found.has(place.id)) {
-          if (place || category === 'ounce') return;
+          if (place || category === 'ounce' || category === 'document-read') return;
           const label = REWARD_NAMES[category] ?? CATEGORIES.find(item => item.key === category)?.singular ?? 'награда';
           bridge.postMessage(category === 'interact'
             ? `status:Действие без отметки (${x}, ${y})`

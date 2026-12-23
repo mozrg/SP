@@ -9,8 +9,8 @@ export function isTwin(a: Place, b: Place) {
   const d = Math.hypot((a.fx - b.fx) * 6144, (a.fy - b.fy) * 4096);
   if (d <= 8) return true;
   // В «Отключении сети» и «Запуске спинотрода» один источник ставит метку на пульт,
-  // а второй — на сундук-награду в 9–19 px рядом.
-  return a.cat === 'puzzle' && d <= 20 && Boolean(a.rawName) !== Boolean(b.rawName);
+  // а второй — на сундук-награду в 9–22 px рядом.
+  return a.cat === 'puzzle' && d <= 22 && Boolean(a.rawName) !== Boolean(b.rawName);
 }
 
 export interface PickupMatchOptions<Id = number> {
@@ -35,13 +35,15 @@ function findMatch(
   const skipOldFound = Boolean(options?.found && category !== 'nearby');
 
   for (const place of places) {
-    // Exclude items collected long ago so an adjacent already-found marker never blocks
-    // collecting its neighbor, while keeping items marked <6s ago to absorb duplicate toasts.
+    // Exclude items collected earlier so an adjacent already-found marker never blocks
+    // collecting its neighbor, while keeping items marked <2.2s ago to absorb duplicate toasts.
     if (skipOldFound && options!.found!.has(place.id) && !options?.recentFound?.has(place.id)) {
       continue;
     }
     if (category === 'cache') {
       if (place.cat !== 'chest' || place.rawName !== 'Тайник на крыше') continue;
+    } else if (category === 'document-read') {
+      if (place.cat !== 'document') continue;
     } else if (category === 'parcel-retry') {
       // A late frame can confirm an existing parcel, never create a new one.
       if (place.cat !== 'lost-package') continue;
@@ -91,6 +93,7 @@ function findMatch(
     category === 'loot-collectible' ? 30 :
     category === 'lock-reward' ? 28 :
     category === 'cache' ? 24 :
+    category === 'document-read' ? 16 :
     category === 'interact' || category === 'nearby' ? 13 : 28;
   const margin = category === 'nearby' || category === 'interact'
     ? (distance <= 3 ? 3 : 5)
@@ -276,6 +279,8 @@ function findIndoorMatch(
     }
     if (category === 'cache') {
       if (pt.cat !== 'ounce' && pt.cat !== 'chest') continue;
+    } else if (category === 'document-read') {
+      if (pt.cat !== 'document') continue;
     } else if (category === 'parcel-retry' || category === 'lost-package') {
       if (pt.cat !== 'lost-package') continue;
     } else if (category === 'small-reward') {
@@ -311,7 +316,7 @@ function findIndoorMatch(
     category === 'puzzle-reward' || ((category === 'task-reward' || category === 'banner-challenge') && best?.cat === 'boss') ? 54 :
     category === 'teleporter' || category === 'lost-package' || category === 'parcel-retry' ? 34 :
     category === 'small-reward' ? 18 :
-    category === 'interact' || category === 'nearby' ? 16 : 28;
+    category === 'document-read' || category === 'interact' || category === 'nearby' ? 16 : 28;
   return distance <= limit && second - distance >= (distance <= 4 ? 2 : 3.5) ? best : null;
 }
 

@@ -75,7 +75,8 @@ for (const [kind, x, y, code] of supplemental) {
   places.push(row);
 }
 
-// Collapse cross-source duplicates (including 9–20px unnamed/named Grid Shutdown & Spinotrode pairs).
+// Collapse cross-source duplicates (including same-entity suffix pairs up to 20px
+// and 9–22px unnamed/named Grid Shutdown & Spinotrode pairs).
 for (const row of places.slice()) {
   const [id, cat, x, y, name] = row;
   if (id < 50e12) continue;
@@ -84,7 +85,8 @@ for (const row of places.slice()) {
     const distance = Math.hypot((fx - x) * 6144, (fy - y) * 4096);
     if (cat === 0 && type === 15) return id - 50e12 === old % 1e12 && distance < 0.5;
     if (cat === type && distance <= 8) return true;
-    if (cat === 17 && type === 17 && Boolean(name) && !oldName && distance <= 20) return true;
+    if (cat === type && cat !== 14 && id % 1e7 === old % 1e7 && distance <= 20) return true;
+    if (cat === 17 && type === 17 && Boolean(name) && !oldName && distance <= 22) return true;
     return false;
   });
   if (matches.length !== 1) continue;
@@ -130,9 +132,13 @@ const chestTypes = {
   chest3: 'Роскошный сундук',
   'festive-chest': 'Праздничный сундук',
 };
-for (const [kind, gx, gy, , gname] of ggOver) {
+for (const [kind, gx, gy, gid, gname] of ggOver) {
   if (kind in chestTypes) {
-    const near = places.find(([, cat, fx, fy]) => cat === 0 && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 8);
+    const gidNum = Number(String(gid ?? '').replace(/\D+/g, ''));
+    const near = places.find(([pid, cat, fx, fy]) => cat === 0 && (
+      Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 8 ||
+      (gidNum > 0 && pid % 1e7 === gidNum && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 20)
+    ));
     if (near && !near[4]) near[4] = chestTypes[kind];
   } else if (kind === 'document' && gname) {
     const near = places.find(([, cat, fx, fy]) => cat === 8 && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 6);

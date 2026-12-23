@@ -252,3 +252,36 @@ test('rescues delayed lag rewards via F-press action spots and passive lag trail
   expect(matchDelayedPickup(places, 'small-reward', [[1990, 715]])?.id).toBe(308006);
   expect(matchDelayedPickup(places, 'lost-package', [[1749, 2869]])?.id).toBe(411002);
 });
+
+test('deduplicated cross-source markers, vault-room back-to-back chests, full-screen documents, and records', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+
+  // User screenshot: chest #1500108007 at (1744, 853) merged duplicate #50000000108007 and kept its subtype.
+  expect(places.find((p) => p.id === 50000000108007)).toBeUndefined();
+  const shotChest = matchPickup(places, 'chest', 1741, 850);
+  expect(shotChest?.id).toBe(1500108007);
+  expect(shotChest?.rawName).toBe('Изысканный сундук');
+
+  // Spinotrode puzzle #800105043 merged cross-source duplicate #51000011214601.
+  expect(places.find((p) => p.id === 51000011214601)).toBeUndefined();
+  expect(places.find((p) => p.id === 800105043)?.rawName).toBe('Запуск спинотрода');
+
+  // Vault room at 13:14 -> 13:18 -> 13:22: 3 real chests 8-10 px apart open sequentially without blocking each other.
+  const c1 = matchPickup(places, 'chest', 4134, 1500);
+  expect(c1?.id).toBe(1000000102000);
+  // 4s later, c1 is outside the 2.2s recentFound window so c2 matches cleanly even standing between c1 and c2.
+  const c2 = matchPickup(places, 'chest', 4137, 1504, { found: new Set([1000000102000]) });
+  expect(c2?.id).toBe(1000000102025);
+  // 4s later, c3 matches cleanly with c1 and c2 marked found.
+  const c3 = matchPickup(places, 'chest', 4132, 1511, {
+    found: new Set([1000000102000, 1000000102025]),
+  });
+  expect(c3?.id).toBe(1000000104010);
+
+  // Full-screen document reading (09:59 Letter in the Corner) matches only documents within 16 px.
+  expect(matchPickup(places, 'document-read', 3961, 1283)?.id).toBe(40001);
+  expect(matchPickup(places, 'document-read', 1741, 850)).toBeNull();
+
+  // Audio record (10:12 Magnetic Cymatics: Scent of Death) matches cleanly on scrolled OCR 'record'.
+  expect(matchPickup(places, 'record', 3980, 1282)?.id).toBe(104056);
+});
