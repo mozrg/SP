@@ -44,6 +44,20 @@
 2. 运行安装程序，选择语言与安装路径即可自动创建快捷方式并开启签名自动更新。
 3. 也可下载便携版 **[Silvernia-Windows-x64.zip](https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip)** 解压后运行 `Silvernia.exe`。
 
+## 界面预览
+
+| 12 个街区总览 | 单区筛选与详情 |
+| --- | --- |
+| ![街区总览](preview-districts.jpg) | ![菲利克斯街区卡片](preview-district.jpg) |
+
+| 室内楼层与地下下水道 | 版本下载窗口 |
+| --- | --- |
+| ![中央环区下水道平面图](preview-floors.jpg) | ![阿特拉斯 v1.0.0 下载](preview-downloads.jpg) |
+
+| Windows 多语言安装程序 | 移动端布局 |
+| :---: | :---: |
+| <img src="preview-installer.jpg" alt="Windows 安装程序" width="460" /> | <img src="preview-mobile.jpg" alt="移动端视图" width="230" /> |
+
 ## 免责声明
 
 本项目为非官方粉丝工具。**Silver Palace** 及游戏内地图、图标等素材版权归 **Elementa Games** 与 **Silver Studio** 所有。

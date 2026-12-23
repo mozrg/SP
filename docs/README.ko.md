@@ -43,6 +43,20 @@
 2. 언어와 설치 폴더를 선택하면 바로가기, 언어 설정, 서명된 자동 업데이트가 자동으로 구성됩니다.
 3. 포터블 버전을 원하시면 **[Silvernia-Windows-x64.zip](https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip)** 압축 해제 후 `Silvernia.exe`를 실행하세요.
 
+## 스크린샷
+
+| 12개 구역 지도 | 구역 하이라이트 & 필터 |
+| --- | --- |
+| ![실버니아 구역](preview-districts.jpg) | ![펠릭스 구역 카드](preview-district.jpg) |
+
+| 실내 및 하수도 도면 | 다운로드 창 |
+| --- | --- |
+| ![중앙 환상구 하수도 도면](preview-floors.jpg) | ![아틀라스 v1.0.0 다운로드](preview-downloads.jpg) |
+
+| Windows 설치 프로그램 (5개 언어) | 모바일 화면 |
+| :---: | :---: |
+| <img src="preview-installer.jpg" alt="아틀라스 설치 프로그램" width="460" /> | <img src="preview-mobile.jpg" alt="모바일 화면" width="230" /> |
+
 ## 안내
 
 비공식 팬 프로젝트입니다. **Silver Palace** 및 게임 내 지도·아이콘의 권리는 **Elementa Games** 및 **Silver Studio**에 있습니다.

@@ -46,9 +46,19 @@ Built with:
 
 > Prefer a portable version? Download **[Silvernia-Windows-x64.zip](https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip)**, extract it anywhere, and run `Silvernia.exe`.
 
-| Districts on the Map | District Details |
+## Screenshots
+
+| Districts on the Map | District Spotlight & Filter |
 | --- | --- |
 | ![Silvernia Districts](preview-districts.jpg) | ![Felix District Card](preview-district.jpg) |
+
+| Indoor & Sewer Floorplans | Web Downloads Dialog |
+| --- | --- |
+| ![Central Toroid Sewer Floorplan](preview-floors.jpg) | ![Atlas v1.0.0 Downloads](preview-downloads.jpg) |
+
+| Windows Installer (5 Languages) | Mobile View |
+| :---: | :---: |
+| <img src="preview-installer.jpg" alt="Atlas v1.0.0 Installer" width="460" /> | <img src="preview-mobile.jpg" alt="Atlas Mobile View" width="230" /> |
 
 ## Building from Source
 

@@ -46,9 +46,19 @@
 
 > Предпочитаете портативную версию? Скачайте **[Silvernia-Windows-x64.zip](https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip)**, распакуйте в любую папку и запустите `Silvernia.exe`.
 
-| Районы на карте | Карточка района |
+## Скриншоты
+
+| Районы на карте | Лут по выбранному району |
 | --- | --- |
 | ![Районы Сильвернии](docs/preview-districts.jpg) | ![Карточка района Феликс](docs/preview-district.jpg) |
+
+| Поэтажные планы и канализации | Загрузка версий на сайте |
+| --- | --- |
+| ![Канализация · Центральное кольцо](docs/preview-floors.jpg) | ![Окно загрузки Атласа v1.0.0](docs/preview-downloads.jpg) |
+
+| Установщик Windows (5 языков) | Мобильная версия |
+| :---: | :---: |
+| <img src="docs/preview-installer.jpg" alt="Установщик Атласа v1.0.0" width="460" /> | <img src="docs/preview-mobile.jpg" alt="Мобильная версия Атласа" width="230" /> |
 
 ## Сборка из исходников
 

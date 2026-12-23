@@ -43,6 +43,20 @@
 2. 言語とインストール先を選ぶだけで、ショートカットと署名付き自動更新がセットアップされます。
 3. ポータブル版を使う場合は **[Silvernia-Windows-x64.zip](https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip)** を展開して `Silvernia.exe` を起動してください。
 
+## スクリーンショット
+
+| 12地区マップ | 地区ハイライト＆フィルター |
+| --- | --- |
+| ![地区一覧](preview-districts.jpg) | ![フェリックス地区](preview-district.jpg) |
+
+| 屋内・下水道フロアマップ | ダウンロード画面 |
+| --- | --- |
+| ![下水道フロアマップ](preview-floors.jpg) | ![アトラス v1.0.0 ダウンロード](preview-downloads.jpg) |
+
+| Windows インストーラー（5言語） | モバイル表示 |
+| :---: | :---: |
+| <img src="preview-installer.jpg" alt="Atlas インストーラー" width="460" /> | <img src="preview-mobile.jpg" alt="モバイル表示" width="230" /> |
+
 ## 免責事項
 
 本ツールは非公式のファンプロジェクトです。**Silver Palace** およびゲーム内素材の権利は **Elementa Games** / **Silver Studio** に帰属します。
