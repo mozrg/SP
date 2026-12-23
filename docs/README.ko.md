@@ -18,6 +18,10 @@
   <a href="https://sp-eight-alpha.vercel.app/">🌐 웹 지도 열기</a>
 </p>
 
+개발 지원:
+1. Gemini Neon
+2. GPT Astra 6.3
+
 ![아틀라스 지도 미리보기](preview.jpg)
 
 ## 주요 기능

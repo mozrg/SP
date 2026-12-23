@@ -18,6 +18,10 @@
   <a href="https://sp-eight-alpha.vercel.app/">🌐 Open Web Map</a>
 </p>
 
+Built with:
+1. Gemini Neon
+2. GPT Astra 6.3
+
 ![Atlas Silvernia Map Overview](preview.jpg)
 
 ## Features

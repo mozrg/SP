@@ -18,6 +18,10 @@
   <a href="https://sp-eight-alpha.vercel.app/">🌐 Открыть веб-карту</a>
 </p>
 
+Создавалось при помощи:
+1. Gemini Neon
+2. GPT Astra 6.3
+
 ![Атлас Сильвернии — обзор карты](docs/preview.jpg)
 
 ## Основные возможности

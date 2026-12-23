@@ -18,6 +18,10 @@
   <a href="https://sp-eight-alpha.vercel.app/">🌐 Web版マップを開く</a>
 </p>
 
+開発協力：
+1. Gemini Neon
+2. GPT Astra 6.3
+
 ![アトラス マップ概要](preview.jpg)
 
 ## 主な機能

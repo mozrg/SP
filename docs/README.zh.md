@@ -18,6 +18,10 @@
   <a href="https://sp-eight-alpha.vercel.app/">🌐 打开网页版地图</a>
 </p>
 
+协作开发工具：
+1. Gemini Neon
+2. GPT Astra 6.3
+
 ![阿特拉斯地图预览](preview.jpg)
 
 ## 核心功能
