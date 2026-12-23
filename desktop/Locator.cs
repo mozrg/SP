@@ -115,6 +115,54 @@ static class Locator {
         fastRingArea = Math.Max(1.0, Cv2.CountNonZero(fastRingU8));
     }
 
+    static bool HasMiniBezel(Mat miniGray) {
+        EnsureGateMasks();
+        using var brightBezel = new Mat();
+        Cv2.Compare(miniGray, 110.0, brightBezel, CmpTypes.GT);
+        Cv2.BitwiseAnd(brightBezel, indoorBezelMask, brightBezel);
+        double bezelBright = Cv2.CountNonZero(brightBezel) / indoorBezelArea;
+        if(bezelBright < 0.42) return false;
+
+        double bezelMean = Cv2.Mean(miniGray, indoorBezelMask).Val0;
+        double rimMean = Cv2.Mean(miniGray, indoorRimMask).Val0;
+        double outerMean = Cv2.Mean(miniGray, indoorOuterMask).Val0;
+        return bezelMean - rimMean >= 10.0 || bezelMean - outerMean >= 12.0;
+    }
+
+    // Exclude bright white quest rings/trails, cyan/blue HUD badges and pure-black diamond borders
+    // from outdoor SIFT and NCC so 4-5 overlapping map pins never blind the outdoor tracker.
+    static Mat BuildOutdoorCleanMask(Mat miniBgr, Mat miniGray) {
+        EnsureGateMasks();
+        var ch = Cv2.Split(miniBgr);
+        try {
+            using var bMinusR = new Mat();
+            using var blueHud = new Mat();
+            using var brightHud = new Mat();
+            using var darkHud = new Mat();
+            using var bad = new Mat();
+            using var dilated = new Mat();
+            // Unsigned saturate subtraction: (B - R) > 18 isolates cool blue/cyan UI icons and glowing trails.
+            Cv2.Subtract(ch[0], ch[2], bMinusR);
+            Cv2.Compare(bMinusR, 18.0, blueHud, CmpTypes.GT);
+            Cv2.Compare(miniGray, 215.0, brightHud, CmpTypes.GT);
+            Cv2.Compare(miniGray, 24.0, darkHud, CmpTypes.LT);
+            Cv2.BitwiseOr(blueHud, brightHud, bad);
+            Cv2.BitwiseOr(bad, darkHud, bad);
+            Cv2.Dilate(bad, dilated, iconDilateKernel);
+            var clean = new Mat();
+            Cv2.BitwiseNot(dilated, clean);
+            Cv2.BitwiseAnd(clean, queryMask, clean);
+            int totalQ = Math.Max(1, Cv2.CountNonZero(queryMask));
+            if(Cv2.CountNonZero(clean) < totalQ * 0.45) {
+                clean.Dispose();
+                return queryMask.Clone();
+            }
+            return clean;
+        } finally {
+            foreach(var c in ch) c.Dispose();
+        }
+    }
+
     static bool LooksIndoorMini(Mat miniBgr, Mat miniGray, out Mat chromaOut) {
         EnsureGateMasks();
         chromaOut = null;
@@ -611,9 +659,10 @@ static class Locator {
         });
     }
 
-    // Ultra-fast (~1.8-2.5ms) sub-pixel outdoor frame-to-frame tracker using half-scale masked NCC
-    // around the last SIFT-anchored pose. Eliminates 25ms SIFT stutter during continuous movement.
-    static (Point2d pos, double deg, double score)? TrackOutdoorFast(Mat miniGray, Point2d anchor, double anchorDeg) {
+    // Ultra-fast (~2.5-4ms) sub-pixel outdoor frame-to-frame tracker using HUD-icon-masked half-scale NCC
+    // around the last SIFT-anchored pose. Eliminates 25ms SIFT stutter and survives overlapping HUD icons.
+    static (Point2d pos, double deg, double score)? TrackOutdoorFast(
+        Mat miniGray, Mat outdoorMask, Point2d anchor, double anchorDeg) {
         const double worldPerPix = MiniScale * 2.0; // 2.74 world px per half-mini px
         const int searchRad = 14; // +-38 world px per 25ms tick
         int patchPix = FastRingSize + searchRad * 2; // 97x97
@@ -627,16 +676,16 @@ static class Locator {
         Cv2.Resize(worldRoi, patchU8, new Size(patchPix, patchPix), 0, 0, InterpolationFlags.Area);
         using var patchF = new Mat();
         patchU8.ConvertTo(patchF, MatType.CV_32FC1);
+        using var patchSq = new Mat();
+        Cv2.Multiply(patchF, patchF, patchSq);
 
         using var sumP = new Mat();
-        using var patchSq = new Mat();
         using var sumP2 = new Mat();
         using var meanSq = new Mat();
         using var varP = new Mat();
         using var stdP = new Mat();
         using var safeStd = new Mat();
         Cv2.MatchTemplate(patchF, fastRingF32, sumP, TemplateMatchModes.CCorr);
-        Cv2.Multiply(patchF, patchF, patchSq);
         Cv2.MatchTemplate(patchSq, fastRingF32, sumP2, TemplateMatchModes.CCorr);
         Cv2.Multiply(sumP, sumP, meanSq, 1.0 / fastRingArea);
         Cv2.Subtract(sumP2, meanSq, varP);
@@ -645,6 +694,8 @@ static class Locator {
         Cv2.Max(stdP, 1e-5, safeStd);
 
         using var rot8 = new Mat();
+        using var rotMask = new Mat();
+        using var rotMaskF = new Mat();
         using var rotF = new Mat();
         using var tZm = new Mat();
         using var cc = new Mat();
@@ -657,19 +708,25 @@ static class Locator {
 
         try {
             void Eval(double deg) {
-                // Rotate mini (screen) by -deg into north-up map orientation, downscaled 0.5x.
                 using var m = Cv2.GetRotationMatrix2D(new Point2f(80, 80), -deg, 0.5);
                 m.Set(0, 2, m.At<double>(0, 2) + FastRingPad - 80);
                 m.Set(1, 2, m.At<double>(1, 2) + FastRingPad - 80);
                 Cv2.WarpAffine(miniGray, rot8, m, new Size(FastRingSize, FastRingSize), InterpolationFlags.Area);
-                double mu = Cv2.Mean(rot8, fastRingU8).Val0;
+                Cv2.WarpAffine(outdoorMask, rotMask, m, new Size(FastRingSize, FastRingSize), InterpolationFlags.Nearest);
+                Cv2.BitwiseAnd(rotMask, fastRingU8, rotMask);
+                double area = Cv2.CountNonZero(rotMask);
+                if(area < fastRingArea * 0.40) return;
+                rotMask.ConvertTo(rotMaskF, MatType.CV_32FC1, 1.0 / 255.0);
+                double mu = Cv2.Mean(rot8, rotMask).Val0;
                 rot8.ConvertTo(rotF, MatType.CV_32FC1);
                 Cv2.Subtract(rotF, new Scalar(mu), rotF);
-                Cv2.Multiply(rotF, fastRingF32, tZm);
+                Cv2.Multiply(rotF, rotMaskF, tZm);
                 double normT = Cv2.Norm(tZm, NormTypes.L2);
-                if(normT < 6.0 * Math.Sqrt(fastRingArea)) return;
+                if(normT < 6.0 * Math.Sqrt(area)) return;
+
+                double areaGain = Math.Min(1.12, Math.Sqrt(fastRingArea / area));
                 Cv2.MatchTemplate(patchF, tZm, cc, TemplateMatchModes.CCorr);
-                Cv2.Divide(cc, safeStd, ncc, 1.0 / normT);
+                Cv2.Divide(cc, safeStd, ncc, areaGain / normT);
                 Cv2.MinMaxLoc(ncc, out _, out double maxV, out _, out Point maxLoc);
                 if(maxV > bestScore) {
                     bestScore = maxV;
@@ -681,14 +738,14 @@ static class Locator {
             }
 
             for(int d = -8; d <= 8; d += 4) Eval(anchorDeg + d);
-            if(bestScore < 0.65) return null;
+            if(bestScore < 0.62) return null;
             double mid = bestDeg;
             Eval(mid - 2);
             Eval(mid + 2);
             mid = bestDeg;
             Eval(mid - 1);
             Eval(mid + 1);
-            if(bestScore < 0.78 || bestNcc == null) return null;
+            if(bestScore < 0.72 || bestNcc == null) return null;
 
             // Parabolic sub-pixel interpolation around peak for silky-smooth sub-pixel accuracy.
             double sx = bestLoc.X, sy = bestLoc.Y;
@@ -713,6 +770,99 @@ static class Locator {
         } finally {
             bestNcc?.Dispose();
         }
+    }
+
+    // Wide local outdoor NCC fallback (~12-25ms) when SIFT fails because of dense HUD icons,
+    // glowing quest rings, or motion blur. Strictly gated by HasMiniBezel so menus/combat never match.
+    static (Point2d pos, double deg, double score)? TrackOutdoorLocalNcc(
+        Mat miniGray, Mat outdoorMask, Point2d anchor, double? anchorDeg) {
+        const double worldPerPix = MiniScale * 2.0; // 2.74 world px per half-mini px
+        const int radiusW = 220;
+        int wx0 = Math.Max(0, (int)Math.Floor(anchor.X - radiusW - FastRingPad * worldPerPix));
+        int wy0 = Math.Max(0, (int)Math.Floor(anchor.Y - radiusW - FastRingPad * worldPerPix));
+        int wx1 = Math.Min(map.Width, (int)Math.Ceiling(anchor.X + radiusW + FastRingPad * worldPerPix));
+        int wy1 = Math.Min(map.Height, (int)Math.Ceiling(anchor.Y + radiusW + FastRingPad * worldPerPix));
+        int worldW = wx1 - wx0, worldH = wy1 - wy0;
+        int patchW = (int)Math.Round(worldW / worldPerPix);
+        int patchH = (int)Math.Round(worldH / worldPerPix);
+        if(patchW <= FastRingSize + 4 || patchH <= FastRingSize + 4) return null;
+
+        using var worldRoi = new Mat(map, new Rect(wx0, wy0, worldW, worldH));
+        using var patchU8 = new Mat();
+        Cv2.Resize(worldRoi, patchU8, new Size(patchW, patchH), 0, 0, InterpolationFlags.Area);
+        using var patchF = new Mat();
+        patchU8.ConvertTo(patchF, MatType.CV_32FC1);
+        using var patchSq = new Mat();
+        Cv2.Multiply(patchF, patchF, patchSq);
+
+        using var sumP = new Mat();
+        using var sumP2 = new Mat();
+        using var meanSq = new Mat();
+        using var varP = new Mat();
+        using var stdP = new Mat();
+        using var safeStd = new Mat();
+        Cv2.MatchTemplate(patchF, fastRingF32, sumP, TemplateMatchModes.CCorr);
+        Cv2.MatchTemplate(patchSq, fastRingF32, sumP2, TemplateMatchModes.CCorr);
+        Cv2.Multiply(sumP, sumP, meanSq, 1.0 / fastRingArea);
+        Cv2.Subtract(sumP2, meanSq, varP);
+        Cv2.Max(varP, 0.0, varP);
+        Cv2.Sqrt(varP, stdP);
+        Cv2.Max(stdP, 1e-5, safeStd);
+
+        using var rot8 = new Mat();
+        using var rotMask = new Mat();
+        using var rotMaskF = new Mat();
+        using var rotF = new Mat();
+        using var tZm = new Mat();
+        using var cc = new Mat();
+        using var ncc = new Mat();
+
+        double bestScore = -1;
+        double bestDeg = 0;
+        Point bestLoc = default;
+
+        void Eval(double deg) {
+            using var m = Cv2.GetRotationMatrix2D(new Point2f(80, 80), -deg, 0.5);
+            m.Set(0, 2, m.At<double>(0, 2) + FastRingPad - 80);
+            m.Set(1, 2, m.At<double>(1, 2) + FastRingPad - 80);
+            Cv2.WarpAffine(miniGray, rot8, m, new Size(FastRingSize, FastRingSize), InterpolationFlags.Area);
+            Cv2.WarpAffine(outdoorMask, rotMask, m, new Size(FastRingSize, FastRingSize), InterpolationFlags.Nearest);
+            Cv2.BitwiseAnd(rotMask, fastRingU8, rotMask);
+            double area = Cv2.CountNonZero(rotMask);
+            if(area < fastRingArea * 0.40) return;
+            rotMask.ConvertTo(rotMaskF, MatType.CV_32FC1, 1.0 / 255.0);
+            double mu = Cv2.Mean(rot8, rotMask).Val0;
+            rot8.ConvertTo(rotF, MatType.CV_32FC1);
+            Cv2.Subtract(rotF, new Scalar(mu), rotF);
+            Cv2.Multiply(rotF, rotMaskF, tZm);
+            double normT = Cv2.Norm(tZm, NormTypes.L2);
+            if(normT < 6.0 * Math.Sqrt(area)) return;
+
+            double areaGain = Math.Min(1.12, Math.Sqrt(fastRingArea / area));
+            Cv2.MatchTemplate(patchF, tZm, cc, TemplateMatchModes.CCorr);
+            Cv2.Divide(cc, safeStd, ncc, areaGain / normT);
+            Cv2.MinMaxLoc(ncc, out _, out double maxV, out _, out Point maxLoc);
+            if(maxV > bestScore) {
+                bestScore = maxV;
+                bestDeg = deg;
+                bestLoc = maxLoc;
+            }
+        }
+
+        if(anchorDeg.HasValue) {
+            for(int d = -60; d <= 60; d += 6) Eval(anchorDeg.Value + d);
+        }
+        if(bestScore < 0.74) {
+            for(int d = 0; d < 360; d += 6) Eval(d);
+        }
+        if(bestScore < 0.60) return null;
+        double mid = bestDeg;
+        for(int d = -4; d <= 4; d += 2) if(d != 0) Eval(mid + d);
+        if(bestScore < 0.66) return null;
+
+        double wx = wx0 + ((bestLoc.X + FastRingPad + 0.5) / patchW) * worldW;
+        double wy = wy0 + ((bestLoc.Y + FastRingPad + 0.5) / patchH) * worldH;
+        return (new Point2d(wx, wy), NormalizeDeg(bestDeg), bestScore);
     }
 
     public static byte[] TestFrame(int x = 4008,int y = 1148) {
@@ -929,12 +1079,13 @@ static class Locator {
         bool indoorMini = LooksIndoorMini(miniBgr, mini, out var chromaMat);
         using var cleanIndoor = indoorMini ? SanitizeIndoorMini(mini, chromaMat) : null;
         chromaMat?.Dispose();
+        using var outdoorMask = !indoorMini ? BuildOutdoorCleanMask(miniBgr, mini) : null;
         var allFloors = LoadFloors();
 
-        // 0. Ultra-fast (~2ms) outdoor frame-to-frame tracker when actively moving outdoors.
-        // Anchors via SIFT every 12 frames (~300ms) or whenever score drops below 0.78.
-        if(tracking && !indoorMini && currentFloor == null && lastOutdoor.HasValue && lastOutdoorDeg.HasValue && fastTrackStreak < 12) {
-            var fast = TrackOutdoorFast(mini, lastOutdoor.Value, lastOutdoorDeg.Value);
+        // 0. Ultra-fast (~3ms) outdoor frame-to-frame tracker when actively moving outdoors.
+        // Anchors via SIFT every 18 frames (~450ms) or whenever score drops below 0.72.
+        if(tracking && !indoorMini && currentFloor == null && lastOutdoor.HasValue && lastOutdoorDeg.HasValue && fastTrackStreak < 18) {
+            var fast = TrackOutdoorFast(mini, outdoorMask, lastOutdoor.Value, lastOutdoorDeg.Value);
             if(fast.HasValue) {
                 fastTrackStreak++;
                 lastOutdoor = fast.Value.pos;
@@ -1010,7 +1161,7 @@ static class Locator {
 
         using var query = new Mat();
         KeyPoint[] points;
-        lock(siftLock) sharedSift.DetectAndCompute(mini, queryMask, out points, query);
+        lock(siftLock) sharedSift.DetectAndCompute(mini, outdoorMask ?? queryMask, out points, query);
 
         // 2. Try fast outdoor local SIFT cache (~6-12ms).
         Point2d? answer = null;
@@ -1145,6 +1296,19 @@ static class Locator {
                 nextGlobalIndoor = clock.ElapsedMilliseconds + 450;
             }
             nextGlobal = clock.ElapsedMilliseconds + 200;
+        }
+
+        // 5. Outdoor HUD-icon-masked local NCC fallback when SIFT misses due to dense map icons / quest rings.
+        if(!indoorMini && currentFloor == null && lastOutdoor.HasValue && HasMiniBezel(mini)) {
+            var localNcc = TrackOutdoorLocalNcc(mini, outdoorMask, lastOutdoor.Value, lastOutdoorDeg);
+            if(localNcc.HasValue) {
+                lastOutdoor = localNcc.Value.pos;
+                lastOutdoorDeg = localNcc.Value.deg;
+                var rounded = new Point((int)Math.Round(localNcc.Value.pos.X), (int)Math.Round(localNcc.Value.pos.Y));
+                UpdateLocalCache(rounded);
+                PersistLastPos(rounded);
+                return new LiveResult(localNcc.Value.pos, null, localNcc.Value.deg, localNcc.Value.score >= 0.78);
+            }
         }
         return default;
     }

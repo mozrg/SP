@@ -274,6 +274,7 @@ class Overlay : Form {
                     lastLocatedAt = 0;
                     lastFloorId = null;
                     trail.Clear();
+                    actionSpots.Clear();
                 }
                 rewards.Reset();
                 interaction.Reset();
@@ -539,25 +540,43 @@ class Overlay : Form {
     bool IsGame(IntPtr window) {
         GetWindowThreadProcessId(window,out uint pid);
         if(lastWindow != window || lastPid != pid) {
-            interaction.Reset();
-            rewards.Reset();
-            generation++;
-            trackActive = false;
-            lock(trackStateLock) {
-                lastLocatedAt = 0;
-                lastFloorId = null;
-                trail.Clear();
+            bool wasInGame = inGame;
+            bool nextIsOverlay = window == Handle;
+            bool nextInGame = false;
+            if(pid != 0 && !nextIsOverlay) {
+                try {
+                    using var process = Process.GetProcessById((int)pid);
+                    nextInGame = process.ProcessName.Equals("SilverPalaceClient-Win64-Shipping",StringComparison.OrdinalIgnoreCase);
+                } catch(Exception) {
+                    // Never latch a transient Win32/process lookup failure permanently.
+                    lastWindow = IntPtr.Zero;
+                    lastPid = 0;
+                    inGame = false;
+                    trackActive = false;
+                    return false;
+                }
             }
             lastWindow = window;
             lastPid = pid;
-            inGame = false;
+            inGame = nextInGame;
             gameElevated = false;
             down = false;
-            if(pid == 0) return false;
-            try {
-                using var process = Process.GetProcessById((int)pid);
-                inGame = process.ProcessName.Equals("SilverPalaceClient-Win64-Shipping",StringComparison.OrdinalIgnoreCase);
-            } catch(Exception) { return false; }
+            trackActive = false;
+            // Briefly focusing the Atlas overlay (e.g. holding Alt to pan/click) must NOT
+            // wipe the movement trail, pending chest prompts, or F-press history!
+            if(!nextIsOverlay && !nextInGame) {
+                interaction.Reset();
+                rewards.Reset();
+                generation++;
+                lock(trackStateLock) {
+                    lastLocatedAt = 0;
+                    lastFloorId = null;
+                    trail.Clear();
+                    actionSpots.Clear();
+                }
+            } else if(nextInGame && !wasInGame) {
+                generation++;
+            }
             if(inGame) {
                 gameElevated = IsElevated((int)pid);
                 if(gameElevated && !SelfElevated && !elevatedNoted) {
@@ -566,7 +585,7 @@ class Overlay : Form {
                 }
             }
             if(automatic) Status = inGame ? "Игра подключена" :
-                window == Handle ? "Управление картой" : "Ожидание игры";
+                nextIsOverlay ? "Управление картой" : "Ожидание игры";
         }
         return inGame;
     }
@@ -639,6 +658,8 @@ class Overlay : Form {
             var prompt = Prompt.Read(frame);
             if(prompt != null) { lastPrompt = prompt; lastPromptAt = now; }
             else if(edge && lastPrompt != null && now - lastPromptAt <= 350) prompt = lastPrompt;
+            if(edge || prompt == "chest" || prompt == "search" || prompt == "safe" || prompt == "interact")
+                RecordActionSpot(now, edge ? (prompt ?? "f-press") : prompt, edge);
             using var crop = CaptureScreen(map);
             var mini = Encode(crop);
             lastMini = mini;
@@ -875,8 +896,35 @@ class Overlay : Form {
     byte[] lastMini;
     long lastLocatedAt, lastPromptAt;
     readonly List<(long time,OpenCvSharp.Point pos,string floorId)> trail = new List<(long,OpenCvSharp.Point,string)>();
+    readonly List<(long time,OpenCvSharp.Point pos,string floorId,string kind,bool isPress)> actionSpots = new List<(long,OpenCvSharp.Point,string,string,bool)>();
     static double Distance(OpenCvSharp.Point a,OpenCvSharp.Point b) =>
         Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2));
+
+    void RecordActionSpot(long now, string kind, bool isPress) {
+        lock(trackStateLock) {
+            if(!lastPosition.HasValue || lastLocatedAt <= 0 || now - lastLocatedAt > 3500) return;
+            var pos = lastPosition.Value;
+            var fl = lastFloorId;
+            if(!isPress && actionSpots.Count > 0) {
+                var prev = actionSpots[actionSpots.Count - 1];
+                if(now - prev.time < 300 && prev.floorId == fl && Distance(prev.pos, pos) < 6 && prev.kind == kind) return;
+            }
+            actionSpots.Add((now, pos, fl, kind, isPress));
+            while(actionSpots.Count > 0 && now - actionSpots[0].time > 25000) actionSpots.RemoveAt(0);
+            if(actionSpots.Count > 64) actionSpots.RemoveRange(0, actionSpots.Count - 64);
+        }
+    }
+
+    (OpenCvSharp.Point pos,string floorId)? RecentActionSpot(long targetTime,long maxAgeMs) {
+        lock(trackStateLock) {
+            for(int i = actionSpots.Count - 1; i >= 0; i--) {
+                long age = targetTime - actionSpots[i].time;
+                if(age >= -250 && age <= maxAgeMs)
+                    return (actionSpots[i].pos, actionSpots[i].floorId);
+            }
+            return null;
+        }
+    }
 
     (OpenCvSharp.Point pos,string floorId)? TrailNear(long targetTime,long maxDeltaMs) {
         lock(trackStateLock) {
@@ -895,18 +943,50 @@ class Overlay : Form {
 
     void SendPickup(string key,OpenCvSharp.Point pt,string floorId,long started) {
         var extra = new List<string>();
-        var anchor = pt;
-        foreach(var lag in new[] { 650L, 1450L }) {
-            var sample = TrailNear(started - lag, 500);
-            if(!sample.HasValue || sample.Value.floorId != floorId) continue;
-            double dist = Distance(anchor, sample.Value.pos);
-            if(dist >= 5 && Distance(pt, sample.Value.pos) <= 165) {
-                extra.Add($"{sample.Value.pos.X}:{sample.Value.pos.Y}");
-                anchor = sample.Value.pos;
+        var addedPts = new List<OpenCvSharp.Point> { pt };
+        bool TryAdd(OpenCvSharp.Point p, double minGap, double maxFromPt, List<string> bucket) {
+            if(Distance(pt, p) > maxFromPt) return false;
+            for(int i = 0; i < addedPts.Count; i++)
+                if(Distance(addedPts[i], p) < minGap) return false;
+            addedPts.Add(p);
+            bucket.Add($"{p.X}:{p.Y}");
+            return true;
+        }
+
+        // 1. Immediate movement trail (0.65s..2.8s) for jogging/flying pickups.
+        foreach(var lag in new[] { 650L, 1450L, 2600L }) {
+            var sample = TrailNear(started - lag, 600);
+            if(sample.HasValue && sample.Value.floorId == floorId)
+                TryAdd(sample.Value.pos, 5, 220, extra);
+        }
+
+        // 2. Recent F-press spots first, then recent prompt spots (up to 22s ago!):
+        //    rescues delayed server rewards even after a long freeze where the player walked far away.
+        lock(trackStateLock) {
+            int addedActions = 0;
+            foreach(bool wantPress in new[] { true, false }) {
+                for(int i = actionSpots.Count - 1; i >= 0 && addedActions < 6; i--) {
+                    var spot = actionSpots[i];
+                    if(spot.isPress != wantPress) continue;
+                    long age = started - spot.time;
+                    if(age < -250 || age > 22000 || spot.floorId != floorId) continue;
+                    if(TryAdd(spot.pos, 8, 600, extra)) addedActions++;
+                }
             }
         }
-        if(extra.Count > 0) {
-            web.CoreWebView2.PostWebMessageAsString($"pickup:{key}:{pt.X}:{pt.Y}:{floorId ?? ""}:{string.Join(":", extra)}");
+
+        // 3. Longer passive movement trail (4s..20s ago) for delayed non-F rewards (balloons, events, parcels).
+        var lagExtra = new List<string>();
+        foreach(var lag in new[] { 4000L, 6500L, 9500L, 13000L, 16500L, 20000L }) {
+            var sample = TrailNear(started - lag, 1100);
+            if(sample.HasValue && sample.Value.floorId == floorId)
+                TryAdd(sample.Value.pos, 10, 600, lagExtra);
+        }
+
+        var tail = lagExtra.Count > 0 ? "|lag:" + string.Join(":", lagExtra) : "";
+        if(extra.Count > 0 || lagExtra.Count > 0) {
+            var mainExtra = extra.Count > 0 ? ":" + string.Join(":", extra) : "";
+            web.CoreWebView2.PostWebMessageAsString($"pickup:{key}:{pt.X}:{pt.Y}:{floorId ?? ""}{mainExtra}{tail}");
             return;
         }
         var pickupMsg = floorId != null
@@ -968,7 +1048,7 @@ class Overlay : Form {
                                 candidate = null;
                                 lastLocatedAt = clock.ElapsedMilliseconds;
                                 trail.Add((lastLocatedAt, p, floorId));
-                                while(trail.Count > 0 && lastLocatedAt - trail[0].time > 4000) trail.RemoveAt(0);
+                                while(trail.Count > 0 && lastLocatedAt - trail[0].time > 25000) trail.RemoveAt(0);
                             }
                         }
                         if(accept) {
@@ -1071,7 +1151,7 @@ class Overlay : Form {
                     candidate = null;
                     lastLocatedAt = clock.ElapsedMilliseconds;
                     trail.Add((lastLocatedAt, p, floorId));
-                    while(trail.Count > 0 && lastLocatedAt - trail[0].time > 4000) trail.RemoveAt(0);
+                    while(trail.Count > 0 && lastLocatedAt - trail[0].time > 25000) trail.RemoveAt(0);
                 }
                 if(inGame && !Status.EndsWith("рядом")) {
                     if(position.HasValue) Status = "Позиция определена";
@@ -1085,10 +1165,10 @@ class Overlay : Form {
                 }
                 return;
             }
-            // If the minimap was briefly obscured (under a bridge / cutscene) when the pickup
-            // arrived, fall back to the freshest recent tracked position instead of dropping it.
+            // If the minimap was briefly obscured (under a bridge / cutscene / lag) when the pickup
+            // arrived, fall back to the freshest recent tracked position or F-press spot instead of dropping it.
             if(!position.HasValue && after == null) {
-                var recent = TrailNear(started, 2200);
+                var recent = TrailNear(started, 8000) ?? RecentActionSpot(started, 22000);
                 if(recent.HasValue) {
                     position = recent.Value.pos;
                     floorId = recent.Value.floorId;

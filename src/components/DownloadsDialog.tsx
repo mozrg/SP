@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.5.2';
 
 const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
@@ -34,13 +34,28 @@ const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`
 
 const FALLBACK_RELEASES: ReleaseEntry[] = [
   {
+    tag: 'v1.5.2',
+    version: '1.5.2',
+    name: 'Атлас 1.5.2',
+    publishedAt: '2026-12-23T05:15:00Z',
+    sizeBytes: 38200000,
+    downloadUrl: FAST_LATEST_URL,
+    mirrorUrl: ghZip('v1.5.2'),
+    releaseUrl: ghTag('v1.5.2'),
+    notes: [
+      'Обновлена подложка города 6144×4096 и все 126 тайлов карты под актуальную версию игры (включая перестроенный вокзал Railbus Station и изменённые кварталы) — устранены длительные пропадания радара.',
+      'Очистка игровых иконок, квестовых колец и шлейфа полёта с уличной мини-карты + резервный локальный NCC-поиск — удержание позиции на 28-минутном видео выросло до 99,6%.',
+      'Исправлены редкие зависания подключения к игре (`IsGame`) и сброс истории пути при клике по оверлею с Alt.',
+      'Устойчивый учёт отложенных наград при лагах/зависаниях игры: запоминаем точки всех нажатий `F` и подсказок за последние 22 секунды + 25-секундную траекторию движения — сундуки, шары и посылки засчитываются даже если вы успели далеко отойти.',
+    ],
+  },
+  {
     tag: 'v1.5.1',
     version: '1.5.1',
     name: 'Атлас 1.5.1',
     publishedAt: '2026-12-23T04:05:00Z',
-    sizeBytes: 36560000,
-    downloadUrl: FAST_LATEST_URL,
-    mirrorUrl: ghZip('v1.5.1'),
+    sizeBytes: 36561629,
+    downloadUrl: ghZip('v1.5.1'),
     releaseUrl: ghTag('v1.5.1'),
     notes: [
       'Глобальные горячие клавиши карты (+, −, 0, R, /, ?): работают во время игры даже когда окно Атласа не в фокусе.',

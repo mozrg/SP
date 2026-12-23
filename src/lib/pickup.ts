@@ -86,7 +86,7 @@ function findMatch(
     category === 'balloon' || ((category === 'small-reward' || category === 'loot-collectible') && best?.cat === 'balloon') ? 48 :
     category === 'parcel-retry' ? 38 :
     category === 'lost-package' || category === 'teleporter' ? 36 :
-    category === 'small-reward' && best?.cat === 'chest' ? 18 :
+    category === 'small-reward' && best?.cat === 'chest' ? 26 :
     category === 'small-reward' ? 28 :
     category === 'loot-collectible' ? 30 :
     category === 'lock-reward' ? 28 :
@@ -149,12 +149,72 @@ function buildSamplePath(x: number, y: number, trail?: ReadonlyArray<[number, nu
   let prevY = y;
   for (const [tx, ty] of trail) {
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
-    samples.push([(prevX + tx) / 2, (prevY + ty) / 2]);
+    if (Math.hypot(tx - prevX, ty - prevY) <= 55) {
+      samples.push([(prevX + tx) / 2, (prevY + ty) / 2]);
+    }
     samples.push([tx, ty]);
     prevX = tx;
     prevY = ty;
   }
   return samples;
+}
+
+const PASSIVE_LAG_FULL_CATEGORIES = new Set([
+  'lost-package',
+  'parcel-retry',
+  'balloon',
+  'puzzle-reward',
+  'task-reward',
+  'banner-reward',
+  'boss',
+  'adversary',
+  'commission',
+  'crisis',
+  'teleporter',
+]);
+
+/**
+ * Поиск отложенной награды по длинной траектории (4–20 сек назад), если игра зависла
+ * или задержала показ наград. Чтобы случайно не отметить чужой неоткрытый сундук по пути,
+ * для small-reward/loot-reward по пассивной траектории проверяем только воздушные шары
+ * (сундуки и ящики ловятся по точным точкам нажатия F).
+ */
+export function matchDelayedPickup(
+  places: readonly Place[],
+  category: string,
+  lagTrail: ReadonlyArray<[number, number]>,
+  options?: PickupMatchOptions<number>,
+): Place | null {
+  if (!lagTrail || lagTrail.length === 0) return null;
+  const effCategory =
+    category === 'small-reward' || category === 'loot-reward'
+      ? 'balloon'
+      : PASSIVE_LAG_FULL_CATEGORIES.has(category)
+        ? category
+        : null;
+  if (!effCategory) return null;
+  for (const [sx, sy] of lagTrail) {
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) continue;
+    const hit = matchPickup(places, effCategory, sx, sy, options);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+export function matchDelayedIndoorPickup(
+  points: readonly IndoorPoint[],
+  category: string,
+  lagTrail: ReadonlyArray<[number, number]>,
+  activeFloorId?: string | null,
+  options?: PickupMatchOptions<string>,
+): IndoorPoint | null {
+  if (!lagTrail || lagTrail.length === 0 || !PASSIVE_LAG_FULL_CATEGORIES.has(category)) return null;
+  for (const [sx, sy] of lagTrail) {
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) continue;
+    const hit = matchIndoorPickup(points, category, sx, sy, activeFloorId, options);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /**

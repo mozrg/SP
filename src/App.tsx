@@ -3,6 +3,8 @@ import { migrateLegacyDiscoveries } from './lib/discoveries';
 import {
   hasNearbyIndoorPoint,
   isTwin,
+  matchDelayedIndoorPickup,
+  matchDelayedPickup,
   matchIndoorPickup,
   matchIndoorPickupWithTrail,
   matchPickup,
@@ -324,29 +326,49 @@ export default function App() {
         return;
       }
       if (action === 'pickup') {
-        const px = Number(x);
-        const py = Number(y);
-        const pickupFloorId = parts[4] || null;
+        const [mainData, lagData] = data.split('|lag:');
+        const mainParts = mainData.split(':');
+        const px = Number(mainParts[2]);
+        const py = Number(mainParts[3]);
+        const pickupFloorId = mainParts[4] || null;
         const trail: Array<[number, number]> = [];
-        for (let i = 5; i + 1 < parts.length; i += 2) {
-          const tx = Number(parts[i]);
-          const ty = Number(parts[i + 1]);
+        for (let i = 5; i + 1 < mainParts.length; i += 2) {
+          const tx = Number(mainParts[i]);
+          const ty = Number(mainParts[i + 1]);
           if (Number.isFinite(tx) && Number.isFinite(ty)) trail.push([tx, ty]);
+        }
+        const lagTrail: Array<[number, number]> = [];
+        if (lagData) {
+          const lagParts = lagData.split(':');
+          for (let i = 0; i + 1 < lagParts.length; i += 2) {
+            const tx = Number(lagParts[i]);
+            const ty = Number(lagParts[i + 1]);
+            if (Number.isFinite(tx) && Number.isFinite(ty)) lagTrail.push([tx, ty]);
+          }
         }
         const now = Date.now();
         const floorInfo = pickupFloorId ? FLOOR_LOOKUP[pickupFloorId] : null;
         if (floorInfo?.location.kind === 'sewer') {
           const recentIndoor = collectRecentIds(recentIndoorFoundRef.current, now);
-          const indoorHit = matchIndoorPickupWithTrail(
-            floorInfo.location.points,
-            category,
-            px,
-            py,
-            pickupFloorId,
-            trail,
-            undefined,
-            { found: indoorFound, recentFound: recentIndoor },
-          );
+          const indoorOpts = { found: indoorFound, recentFound: recentIndoor };
+          const indoorHit =
+            matchIndoorPickupWithTrail(
+              floorInfo.location.points,
+              category,
+              px,
+              py,
+              pickupFloorId,
+              trail,
+              undefined,
+              indoorOpts,
+            ) ??
+            matchDelayedIndoorPickup(
+              floorInfo.location.points,
+              category,
+              lagTrail,
+              pickupFloorId,
+              indoorOpts,
+            );
           if (indoorHit) {
             if (!indoorFound.has(indoorHit.id)) {
               recentIndoorFoundRef.current.set(indoorHit.id, now);
@@ -365,16 +387,16 @@ export default function App() {
           if (hasNearbyIndoorPoint(floorInfo.location.points, px, py, 35)) {
             const label = REWARD_NAMES[category] ?? CATEGORIES.find(item => item.key === category)?.singular ?? 'награда';
             bridge.postMessage(category === 'interact'
-              ? `status:Действие без отметки (${x}, ${y})`
-              : `status:Подземелье · нет однозначной точки · ${label} (${x}, ${y})`);
+              ? `status:Действие без отметки (${mainParts[2]}, ${mainParts[3]})`
+              : `status:Подземелье · нет однозначной точки · ${label} (${mainParts[2]}, ${mainParts[3]})`);
             return;
           }
         }
         const recent = collectRecentIds(recentFoundRef.current, now);
-        const place = matchPickupWithTrail(CATALOG, category, px, py, trail, undefined, {
-          found,
-          recentFound: recent,
-        });
+        const matchOpts = { found, recentFound: recent };
+        const place =
+          matchPickupWithTrail(CATALOG, category, px, py, trail, undefined, matchOpts) ??
+          matchDelayedPickup(CATALOG, category, lagTrail, matchOpts);
         if (!place || found.has(place.id)) {
           if (place || category === 'ounce') return;
           const label = REWARD_NAMES[category] ?? CATEGORIES.find(item => item.key === category)?.singular ?? 'награда';

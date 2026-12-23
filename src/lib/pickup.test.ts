@@ -6,6 +6,7 @@ import type { Place } from './atlas';
 import { LOCATION_BY_ID } from '../data/locations';
 import {
   hasNearbyIndoorPoint,
+  matchDelayedPickup,
   matchIndoorPickup,
   matchPickup,
   matchPickupWithTrail,
@@ -234,4 +235,20 @@ test('matches sewer search caches, ounces, boss arenas and Cognito Pins in Meado
   const places = buildCatalog(rawPlaces as RawPlaceRow[]);
   expect(discovery(places, 'ounce', 3433, 968)).toBeNull();
   expect(discovery(places, 'teleporter', 3433, 968)).toBeNull();
+});
+
+test('rescues delayed lag rewards via F-press action spots and passive lag trail without false chest hits', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+  // Real 24:42 -> 24:52 lag incident: chest #800108024 opened at (1759, 1025),
+  // delayed small-reward appeared 10s later when player had walked away to (1752, 981).
+  expect(matchPickup(places, 'small-reward', 1752, 981)).toBeNull();
+  expect(
+    matchPickupWithTrail(places, 'small-reward', 1752, 981, [[1755, 996], [1759, 1025]])?.id,
+  ).toBe(800108024);
+
+  // Passive long lag trail rescues a balloon popped in flight (e.g. #308006 at 1994, 717)
+  // even 10-15s later, without falsely marking an unopened chest merely walked past!
+  expect(matchDelayedPickup(places, 'small-reward', [[1759, 1025]])).toBeNull();
+  expect(matchDelayedPickup(places, 'small-reward', [[1990, 715]])?.id).toBe(308006);
+  expect(matchDelayedPickup(places, 'lost-package', [[1749, 2869]])?.id).toBe(411002);
 });
