@@ -41,6 +41,101 @@ export function placeToLatLng(place: Pick<Place, 'fx' | 'fy'>): LatLngTuple {
   return [(1 - place.fy) * WORLD_HEIGHT, place.fx * WORLD_WIDTH];
 }
 
+/**
+ * Мягко разводит визуально наложенные метки (в пределах thresholdPx на карте 6144×4096)
+ * по крошечному кольцу вокруг их центра, не изменяя исходные координаты fx/fy.
+ */
+export function spreadOverlaps<T extends Pick<Place, 'fx' | 'fy'>, K extends string | number>(
+  items: readonly T[],
+  keyOf: (item: T) => K,
+  thresholdPx = 4.5,
+): Map<K, LatLngTuple> {
+  const result = new Map<K, LatLngTuple>();
+  const n = items.length;
+  if (n < 2) return result;
+
+  const cellSize = Math.max(1, Math.ceil(thresholdPx));
+  const xs = new Float64Array(n);
+  const ys = new Float64Array(n);
+  const buckets = new Map<number, number[]>();
+
+  for (let i = 0; i < n; i++) {
+    const x = items[i].fx * 6144;
+    const y = items[i].fy * 4096;
+    xs[i] = x;
+    ys[i] = y;
+    const cx = Math.floor(x / cellSize);
+    const cy = Math.floor(y / cellSize);
+    const h = cx * 65536 + cy;
+    let bucket = buckets.get(h);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(h, bucket);
+    }
+    bucket.push(i);
+  }
+
+  const visited = new Uint8Array(n);
+  const thresholdSq = thresholdPx * thresholdPx;
+
+  for (let i = 0; i < n; i++) {
+    if (visited[i]) continue;
+    visited[i] = 1;
+    const component = [i];
+    for (let q = 0; q < component.length; q++) {
+      const idx = component[q];
+      const cx = Math.floor(xs[idx] / cellSize);
+      const cy = Math.floor(ys[idx] / cellSize);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const bucket = buckets.get((cx + dx) * 65536 + (cy + dy));
+          if (!bucket) continue;
+          for (const j of bucket) {
+            if (visited[j]) continue;
+            const ddx = xs[idx] - xs[j];
+            const ddy = ys[idx] - ys[j];
+            if (ddx * ddx + ddy * ddy <= thresholdSq) {
+              visited[j] = 1;
+              component.push(j);
+            }
+          }
+        }
+      }
+    }
+
+    const size = component.length;
+    if (size < 2) continue;
+
+    component.sort((a, b) => {
+      const ka = keyOf(items[a]);
+      const kb = keyOf(items[b]);
+      if (typeof ka === 'number' && typeof kb === 'number') return ka - kb;
+      return String(ka).localeCompare(String(kb));
+    });
+
+    let sumLat = 0;
+    let sumLng = 0;
+    for (const idx of component) {
+      const [lat, lng] = placeToLatLng(items[idx]);
+      sumLat += lat;
+      sumLng += lng;
+    }
+    const centerLat = sumLat / size;
+    const centerLng = sumLng / size;
+    const radius = size === 2 ? 2.8 : size === 3 ? 3.2 : 3.6;
+    const startAngle = size === 2 ? 0 : Math.PI / 2;
+
+    for (let k = 0; k < size; k++) {
+      const angle = startAngle + (2 * Math.PI * k) / size;
+      const lat = Math.min(WORLD_HEIGHT, Math.max(0, centerLat + Math.sin(angle) * radius));
+      const lng = Math.min(WORLD_WIDTH, Math.max(0, centerLng + Math.cos(angle) * radius));
+      result.set(keyOf(items[component[k]]), [lat, lng]);
+    }
+  }
+
+  return result;
+}
+
 const ICON_VERSION = '4';
 
 /** Ссылка на ассет из public/ с учётом base URL Vite. */

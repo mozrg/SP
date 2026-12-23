@@ -42,6 +42,7 @@ import {
   prefersReducedMotion,
   SELECT_ZOOM,
   SIDEBAR_OFFSET,
+  spreadOverlaps,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../lib/map';
@@ -1152,6 +1153,16 @@ export function MapView({
         syncMarker(marker);
       } else if (shownRef.current.delete(id)) group.removeLayer(marker);
     }
+    // Мягко разводим наложенные друг на друга метки (26 пар уличных слухов,
+    // плотные скопления ресурсов и кросс-категорийные совпадения), не меняя place.fx/fy.
+    const spread = spreadOverlaps(visible.map((m) => m.place), (p) => p.id);
+    for (const marker of visible) {
+      const target = spread.get(marker.place.id) ?? placeToLatLng(marker.place);
+      const cur = marker.getLatLng();
+      if (Math.abs(cur.lat - target[0]) > 1e-4 || Math.abs(cur.lng - target[1]) > 1e-4) {
+        marker.setLatLng(target);
+      }
+    }
     const renderNearby = () => {
       const bounds = map.getBounds().pad(0.35);
       for (const marker of visible) {
@@ -1219,14 +1230,20 @@ export function MapView({
       el.classList.toggle('is-floor-dimmed', !inside);
     }
 
-    for (const pt of activeFloor.location.points) {
+    const visibleIndoor = activeFloor.location.points.filter((pt) => {
+      const isFound = indoorFound.has(pt.id);
+      const isSel = selectedIndoor?.id === pt.id;
+      return !(hideFound && isFound && !isSel);
+    });
+    const indoorSpread = spreadOverlaps(visibleIndoor, (pt) => pt.id);
+
+    for (const pt of visibleIndoor) {
       const cat = CATEGORY_BY_KEY[pt.cat];
       const isFound = indoorFound.has(pt.id);
       const isSel = selectedIndoor?.id === pt.id;
-      if (hideFound && isFound && !isSel) continue;
       const otherFloor = Boolean(pt.floors && !pt.floors.includes(activeFloor.floor.id));
       const size = overlay ? 24 : 28;
-      const m = L.marker(placeToLatLng(pt), {
+      const m = L.marker(indoorSpread.get(pt.id) ?? placeToLatLng(pt), {
         pane: 'floorMarkersPane',
         icon: L.divIcon({
           className: `indoor-marker${isFound ? ' is-found' : ''}${isSel ? ' is-selected' : ''}${otherFloor ? ' is-other-floor' : ''}`,
@@ -1297,7 +1314,8 @@ export function MapView({
     }
 
     const targetZoom = Math.min(MAX_ZOOM, Math.max(map.getZoom(), SELECT_ZOOM));
-    const point = map.project(L.latLng(placeToLatLng(place)), targetZoom);
+    const markerLatLng = marker ? marker.getLatLng() : L.latLng(placeToLatLng(place));
+    const point = map.project(markerLatLng, targetZoom);
     const center = map.unproject(point.subtract(L.point(shiftX, shiftY)), targetZoom);
 
     if (marker && group?.hasLayer(marker)) syncMarker(marker);

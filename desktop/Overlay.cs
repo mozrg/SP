@@ -732,6 +732,14 @@ class Overlay : Form {
                 notices.Remove("record");
                 notices.Remove("document");
                 notices.Remove("document-read");
+                notices.Remove("ounce");
+                notices.Remove("observation");
+                notices.Remove("gold-mistletoe");
+                notices.Remove("can-conch");
+                notices.Remove("electrified-core");
+                notices.Remove("whitesand");
+                notices.Remove("cognito-sand");
+                if(ready && !IsDisposed) web.CoreWebView2.PostWebMessageAsString("action:fpress");
             }
             using var frame = CaptureScreen(hint);
             var prompt = Prompt.Read(frame);
@@ -965,6 +973,11 @@ class Overlay : Form {
             if(!LootReader.Rewards(new[]{"КНИТНЛЯ КИ,ма х 1","кимлт' х 1","Перерабатыва × 1","Наэлектризов × 1"})
                 .SequenceEqual(new[]{"record","record","whitesand","electrified-core"}))
                 throw new InvalidDataException("Ошибка прокрутки названий наград");
+            if(!LootReader.TopBanner(new[]{"Всеобщий кошмар", "Завершено"}).SequenceEqual(new[]{"dungeon"}) ||
+               !LootReader.TopBanner(new[]{"Королевский конный турнир", "Обычные поручения"}).SequenceEqual(new[]{"commission"}) ||
+               !LootReader.TopBanner(new[]{"Кризис разрешён"}).SequenceEqual(new[]{"crisis"}) ||
+               !LootReader.TopBanner(new[]{"Аннотация активирована"}).SequenceEqual(new[]{"teleporter"}))
+                throw new InvalidDataException("Ошибка верхнего баннера событий");
             var state = new Interaction();
             var bytes = Locator.TestFrame();
             state.Observe("chest",bytes,1);

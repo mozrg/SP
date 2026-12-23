@@ -33,6 +33,7 @@ sealed class LootReader {
         ("воздушн[а-я]* шар|air balloon", "balloon"),
         ("почтов[а-я]* ящик|mailbox", "mailbox"),
         ("точк[а-я]* обзор|уличн[а-я]* слух|observation point|streetside gossip", "observation"),
+        ("всеобщ[а-я]* кошмар|collective nightmare", "dungeon"),
         ("когнито[ -]?пин|cognito pin|здоровь[а-я]* всех персонаж[а-я]* на максимум|all characters.*hp.*max", "teleporter"),
         ("головоломк|puzzle", "puzzle"),
         ("сундук|chest", "chest")
@@ -41,9 +42,10 @@ sealed class LootReader {
     static readonly (string pattern,string key)[] bannerEvents = {
         ("зачистк[а-я]* зараж|зачистк[а-я]* квартал|спасени[а-я]* заложник|волн[а-я]* скверн|очистк[а-я]* от скверн|contamination clearance|rescue hostages|corrupting tide|borough blitz", "boss"),
         ("сильн[а-я]* противник|опасн[а-я]* личност|powerful adversary|perilous personage", "adversary"),
-        ("случайн[а-я]* поручен|кошач[а-я]* побег|энергояче|сдерживани[а-я]*|casual commission|feline breakout|voltacell", "commission"),
-        ("устранен[а-я]* угроз|совместн[а-я]* патрул|особ[а-я]* реагирован|crisis resolved|joint patrol|special response", "crisis"),
-        ("мини-загадк|настенн[а-я]* лабиринт|отключени[а-я]* сети|спинотрод|калибровк[а-я]* свет|уличн[а-я]* сцен|реставрац[а-я]* руин|испытани[а-я]* с замк|конн[а-я]* турнир|mini enigma|wallborne|grid shutdown|spinotrode|lighting recalibration|streetscape|ruins restoration|lockbox", "puzzle"),
+        ("случайн[а-я]* поручен|обычн[а-я]* поручен|кошач[а-я]* побег|побег кошек|энергояче|энергоклетк|сдерживани[а-я]*|конн[а-я]* турнир|casual commission|feline breakout|voltacell|royal equestrian", "commission"),
+        ("устранен[а-я]* угроз|кризис разрешен|совместн[а-я]* патрул|особ[а-я]* реагирован|crisis resolved|joint patrol|special response", "crisis"),
+        ("всеобщ[а-я]* кошмар|collective nightmare", "dungeon"),
+        ("мини-загадк|настенн[а-я]* лабиринт|отключени[а-я]* сети|спинотрод|калибровк[а-я]* свет|уличн[а-я]* сцен|реставрац[а-я]* руин|испытани[а-я]* с замк|mini enigma|wallborne|grid shutdown|spinotrode|lighting recalibration|streetscape|ruins restoration|lockbox", "puzzle"),
     };
 
     // Dedicated parser for the top-center completion banner (never run on left quest log).
@@ -51,13 +53,13 @@ sealed class LootReader {
         var norm = lines.Select(r => r.ToLowerInvariant().Replace('ё','е').Trim()).Where(s => s.Length > 0).ToArray();
         if(norm.Length == 0) yield break;
         foreach(var line in norm) {
-            if(Regex.IsMatch(line, @"здоровь[а-я]* всех персонаж[а-я]* на максимум|all characters.*hp.*max|когнито[ -]?пин.*активирован|cognito pin.*activated")) {
+            if(Regex.IsMatch(line, @"здоровь[а-я]* всех персонаж[а-я]* на максимум|all characters.*hp.*max|(когнито[ -]?пин|аннотаци[а-я]*).*активирован|cognito pin.*activated")) {
                 yield return "teleporter";
                 yield break;
             }
         }
         bool confirmed = hasRecentLoot || norm.Any(line => Regex.IsMatch(line,
-            @"зачистк[а-я]* квартал|мини-загадк|случайн[а-я]* поручен|устранен[а-я]* угроз|опасн[а-я]* личност|повышен[а-я]* репутац|репутац[а-я]*\s*\+|завершен[ао]?\b|borough blitz|mini enigma|casual commission|crisis resolved|perilous personage|reputation"));
+            @"зачистк[а-я]* квартал|мини-загадк|случайн[а-я]* поручен|обычн[а-я]* поручен|устранен[а-я]* угроз|кризис разрешен|опасн[а-я]* личност|всеобщ[а-я]* кошмар|повышен[а-я]* репутац|репутац[а-я]*\s*\+|завершен[ао]?\b|borough blitz|mini enigma|casual commission|crisis resolved|perilous personage|collective nightmare|reputation"));
         if(!confirmed) yield break;
         var joined = string.Join(" ", norm);
         foreach(var pair in bannerEvents) {

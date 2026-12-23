@@ -369,3 +369,105 @@ test('strips rich-text tags from documents, disambiguates twin balcony chests, p
     matchIndoorPickup(scSewers[0].points, 'lock-reward', safeChest.fx * 6144 + 4, safeChest.fy * 4096 - 3, '11701')?.id,
   ).toBe(safeChest.id);
 });
+
+test('auto-marks Streetside Gossips via ounce reward, dark reading screen, interact F, and co-located stacks', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+
+  // Single Streetside Gossip (e.g. "Bank Administration Regulations") marks on ounce (Унции x1000),
+  // document-read (dark screen), observation OCR, and widened F-interact (up to 22 px).
+  const bankReg = places.find((p) => p.cat === 'observation' && p.rawName === 'Bank Administration Regulations')!;
+  const bx = bankReg.fx * 6144;
+  const by = bankReg.fy * 4096;
+  expect(matchPickup(places, 'ounce', bx + 12, by - 8)?.id).toBe(bankReg.id);
+  expect(matchPickup(places, 'document-read', bx + 10, by - 5)?.id).toBe(bankReg.id);
+  expect(matchPickup(places, 'interact', bx + 16, by)?.id).toBe(bankReg.id);
+  expect(matchPickup(places, 'observation', bx + 15, by + 10)?.id).toBe(bankReg.id);
+
+  // Exact 0.0 px stacked Streetside Gossip pair marks #1, absorbs duplicate during recentFound, then marks #2!
+  const obsList = places.filter((p) => p.cat === 'observation');
+  let pairA: Place | null = null;
+  let pairB: Place | null = null;
+  for (let i = 0; i < obsList.length && !pairA; i++) {
+    for (let j = i + 1; j < obsList.length; j++) {
+      const d = Math.hypot((obsList[i].fx - obsList[j].fx) * 6144, (obsList[i].fy - obsList[j].fy) * 4096);
+      if (d < 0.5) {
+        pairA = obsList[i];
+        pairB = obsList[j];
+        break;
+      }
+    }
+  }
+  expect(pairA).not.toBeNull();
+  expect(pairB).not.toBeNull();
+  const px = pairA!.fx * 6144;
+  const py = pairA!.fy * 4096;
+  const hit1 = matchPickup(places, 'ounce', px + 3, py - 2);
+  expect(hit1?.id).toBe(pairA!.id);
+  // Duplicate frame within recentFound returns pairA (absorbed, never jumps to pairB).
+  expect(
+    matchPickup(places, 'ounce', px + 3, py - 2, {
+      found: new Set([pairA!.id]),
+      recentFound: new Set([pairA!.id]),
+    })?.id,
+  ).toBe(pairA!.id);
+  // Second inspection after recentFound clears marks pairB immediately!
+  expect(
+    matchPickup(places, 'ounce', px + 3, py - 2, {
+      found: new Set([pairA!.id]),
+    })?.id,
+  ).toBe(pairB!.id);
+});
+
+test('auto-marks co-located resource clusters, Collective Nightmares, and stacked sewer ounces', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+
+  // Co-located Electrified Core cluster (<= 6 px): marks first, absorbs duplicate, then marks second.
+  const cores = places.filter((p) => p.cat === 'electrified-core');
+  let coreA: Place | null = null;
+  let coreB: Place | null = null;
+  for (let i = 0; i < cores.length && !coreA; i++) {
+    for (let j = i + 1; j < cores.length; j++) {
+      const d = Math.hypot((cores[i].fx - cores[j].fx) * 6144, (cores[i].fy - cores[j].fy) * 4096);
+      if (d <= 4) {
+        coreA = cores[i];
+        coreB = cores[j];
+        break;
+      }
+    }
+  }
+  expect(coreA).not.toBeNull();
+  expect(coreB).not.toBeNull();
+  const cx = coreA!.fx * 6144;
+  const cy = coreA!.fy * 4096;
+  const cHit1 = matchPickup(places, 'electrified-core', cx, cy);
+  expect(cHit1?.id).toBe(coreA!.id);
+  expect(
+    matchPickup(places, 'electrified-core', cx, cy, {
+      found: new Set([coreA!.id]),
+      recentFound: new Set([coreA!.id]),
+    })?.id,
+  ).toBe(coreA!.id);
+  expect(
+    matchPickup(places, 'electrified-core', cx, cy, {
+      found: new Set([coreA!.id]),
+    })?.id,
+  ).toBe(coreB!.id);
+
+  // Collective Nightmare dungeon matches on 'dungeon' and 'banner-reward'.
+  const dungeon = places.find((p) => p.cat === 'dungeon')!;
+  expect(matchPickup(places, 'dungeon', dungeon.fx * 6144 + 10, dungeon.fy * 4096)?.id).toBe(dungeon.id);
+  expect(matchPickup(places, 'banner-reward', dungeon.fx * 6144 + 10, dungeon.fy * 4096)?.id).toBe(dungeon.id);
+
+  // Sewer co-located ounce pair in sewer-central-toroid (0.14 px apart) marks #1 then #2 cleanly!
+  const toroid = LOCATION_BY_ID['sewer-central-toroid'];
+  const o1 = toroid.points.find((p) => p.id === 'sewer-central-toroid:20031642')!;
+  const o2 = toroid.points.find((p) => p.id === 'sewer-central-toroid:20031651')!;
+  const ox = o1.fx * 6144;
+  const oy = o1.fy * 4096;
+  const firstO = matchIndoorPickup(toroid.points, 'ounce', ox, oy, '11601');
+  expect([o1.id, o2.id]).toContain(firstO?.id);
+  const secondO = matchIndoorPickup(toroid.points, 'ounce', ox, oy, '11601', {
+    found: new Set([firstO!.id]),
+  });
+  expect(secondO?.id).toBe(firstO!.id === o1.id ? o2.id : o1.id);
+});

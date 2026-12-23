@@ -303,7 +303,7 @@ export function getPlaceTitle(place: Place, lang: Lang): string {
     // Если в русском заголовке был номер («№ 12»), сохраняем номер и в переводе.
     return place.title.includes('№') ? `${label} #${place.ordinal}` : label;
   }
-  if (raw && raw !== 'Cognito Pin' && raw !== 'Corrupting Tide') {
+  if (raw && raw !== 'Cognito Pin' && raw !== 'Corrupting Tide' && raw !== 'Story Location') {
     return raw;
   }
   const cat = getCategoryText(place.category, lang);

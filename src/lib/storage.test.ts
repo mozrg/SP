@@ -41,12 +41,12 @@ class MemoryStorage implements Storage {
 const VALID_IDS = new Set([101, 102, 103]);
 
 describe('localStorage: прогресс исследования', () => {
-  it('по умолчанию включает 19 стартовых категорий и пустые отметки', () => {
+  it('по умолчанию включает 21 стартовую категорию и пустые отметки', () => {
     const snapshot = loadSnapshot(VALID_IDS, new MemoryStorage());
     expect(snapshot.found.size).toBe(0);
     expect(snapshot.favorites.size).toBe(0);
     expect([...snapshot.active]).toEqual(DEFAULT_ACTIVE_KEYS);
-    expect(snapshot.active.size).toBe(19);
+    expect(snapshot.active.size).toBe(21);
     expect(snapshot.hideFound).toBe(false);
   });
 
@@ -61,7 +61,7 @@ describe('localStorage: прогресс исследования', () => {
     expect(saveSnapshot(snapshot, storage)).toBe(true);
 
     const raw = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{}');
-    expect(raw.version).toBe(2);
+    expect(raw.version).toBe(3);
     expect(raw.found).toEqual([101, 102]);
     expect(raw.active).toEqual(['chest', 'teleporter']);
 
@@ -120,7 +120,7 @@ describe('localStorage: прогресс исследования', () => {
     expect(saveSnapshot(createDefaultSnapshot(), storage)).toBe(false);
   });
 
-  it('однократно включает новые категории испытаний при обновлении с версии 1', () => {
+  it('однократно включает новые категории при обновлении с версий 1 и 2', () => {
     const storage = new MemoryStorage();
     storage.setItem(STORAGE_KEY, JSON.stringify({
       version: 1,
@@ -130,10 +130,23 @@ describe('localStorage: прогресс исследования', () => {
       hideFound: false,
     }));
     const upgraded = loadSnapshot(VALID_IDS, storage);
-    expect([...upgraded.active]).toEqual(['chest', 'boss', 'adversary', 'commission', 'crisis']);
+    expect([...upgraded.active]).toEqual(['chest', 'boss', 'adversary', 'commission', 'crisis', 'observation', 'mailbox']);
     saveSnapshot({ ...upgraded, active: new Set(['chest']) }, storage, VALID_IDS);
     const reloaded = loadSnapshot(VALID_IDS, storage);
     expect([...reloaded.active]).toEqual(['chest']);
+
+    const storageV2 = new MemoryStorage();
+    storageV2.setItem(STORAGE_KEY, JSON.stringify({
+      version: 2,
+      found: [101],
+      favorites: [],
+      active: ['chest', 'boss'],
+      hideFound: false,
+    }));
+    const upgradedV2 = loadSnapshot(VALID_IDS, storageV2);
+    expect([...upgradedV2.active]).toEqual(['chest', 'boss', 'observation', 'mailbox']);
+    saveSnapshot({ ...upgradedV2, active: new Set(['chest']) }, storageV2, VALID_IDS);
+    expect([...loadSnapshot(VALID_IDS, storageV2).active]).toEqual(['chest']);
   });
 
   it('умеет работать без localStorage', () => {

@@ -20,7 +20,7 @@ import {
   searchPlaces,
   type RawPlaceRow,
 } from './atlas';
-import { getScaleBar, placeToLatLng, WORLD_HEIGHT, WORLD_WIDTH } from './map';
+import { getScaleBar, placeToLatLng, spreadOverlaps, WORLD_HEIGHT, WORLD_WIDTH } from './map';
 
 const rows = rawPlaces as RawPlaceRow[];
 const catalog = buildCatalog(rows);
@@ -74,7 +74,7 @@ describe('каталог меток', () => {
     expect(indices).toEqual(Array.from({ length: 23 }, (_, index) => index));
     expect(new Set(CATEGORIES.map((category) => category.key)).size).toBe(23);
     expect(ALL_CATEGORY_KEYS).toHaveLength(23);
-    expect(DEFAULT_ACTIVE_KEYS).toHaveLength(19);
+    expect(DEFAULT_ACTIVE_KEYS).toHaveLength(21);
   });
 
   it('группы ссылаются только на существующие категории', () => {
@@ -119,6 +119,30 @@ describe('каталог меток', () => {
 
     const pin = catalog.find((place) => place.cat === 'teleporter');
     expect(pin?.title).toMatch(/^Когнито-пин № \d+$/);
+  });
+
+  it('полностью переводит все 1492 метки на русский и сохраняет подтипы кошмаров и сундуков', () => {
+    const ALLOWED_LATIN_BRANDS = new Set(['S.T.A.T.S.', 'Gelato & Chill']);
+    const untranslated = catalog.filter((place) => {
+      if (ALLOWED_LATIN_BRANDS.has(place.title)) return false;
+      const withoutRoman = place.title.replace(/\b[IVX]+\b/g, '');
+      return /[A-Za-z]/.test(withoutRoman);
+    });
+    expect(untranslated.map((p) => `${p.cat}:${p.title}`)).toEqual([]);
+
+    // Все 5 Всеобщих кошмаров сохраняют настоящие названия из игры.
+    const dungeons = catalog.filter((p) => p.cat === 'dungeon');
+    expect(dungeons).toHaveLength(5);
+    expect(dungeons.every((p) => p.title.startsWith('Всеобщий кошмар: '))).toBe(true);
+    expect(new Set(dungeons.map((p) => p.title)).size).toBe(5);
+
+    // Сундук #1500106045 получил точный подтип «Обычный сундук».
+    expect(catalog.find((p) => p.id === 1500106045)?.rawName).toBe('Обычный сундук');
+
+    // Уличные слухи и почтовые ящики входят в группу коллекций и включены по умолчанию.
+    expect(DEFAULT_ACTIVE_KEYS).toContain('observation');
+    expect(DEFAULT_ACTIVE_KEYS).toContain('mailbox');
+    expect(catalog.find((p) => p.rawName === 'In-Time Newsstand')?.title).toBe('Газетный киоск «Вовремя»');
   });
 });
 
@@ -234,5 +258,31 @@ describe('геометрия карты', () => {
     const max = getScaleBar(2, 112);
     expect(max.widthPx).toBeLessThanOrEqual(112);
     expect(max.meters).toBe(25);
+  });
+
+  it('разводит наложенные метки по кольцу без изменения исходных координат', () => {
+    const obs = catalog.filter((p) => p.cat === 'observation');
+    const spread = spreadOverlaps(obs, (p) => p.id);
+    // Все 43 наложенных уличных слуха (пары и тройки с 0 px дистанцией) разводятся по кольцу.
+    expect(spread.size).toBe(43);
+    // Проверяем конкретную пару с 0 px дистанцией: координаты разведены, а place.fx/fy не тронуты.
+    let pair: [typeof obs[number], typeof obs[number]] | null = null;
+    for (let i = 0; i < obs.length && !pair; i++) {
+      for (let j = i + 1; j < obs.length; j++) {
+        if (Math.hypot((obs[i].fx - obs[j].fx) * 6144, (obs[i].fy - obs[j].fy) * 4096) < 0.5) {
+          pair = [obs[i], obs[j]];
+          break;
+        }
+      }
+    }
+    expect(pair).not.toBeNull();
+    const [a, b] = pair!;
+    const posA = spread.get(a.id)!;
+    const posB = spread.get(b.id)!;
+    expect(posA).toBeDefined();
+    expect(posB).toBeDefined();
+    expect(Math.hypot(posA[0] - posB[0], posA[1] - posB[1])).toBeGreaterThan(5);
+    expect(a.fx).toBe(b.fx);
+    expect(a.fy).toBe(b.fy);
   });
 });

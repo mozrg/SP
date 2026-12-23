@@ -1,6 +1,7 @@
 import { DesktopBar } from './components/DesktopBar';
 import { migrateLegacyDiscoveries } from './lib/discoveries';
 import {
+  CO_LOCATED_STACK_CATEGORIES,
   findManualIndoorMarkTarget,
   findManualMarkTarget,
   hasNearbyIndoorPoint,
@@ -113,6 +114,8 @@ interface ToastState {
 type ToastInput = string | Omit<ToastState, 'id'>;
 
 const RECENT_PICKUP_WINDOW_MS = 2200;
+const STACK_PICKUP_WINDOW_MS = 1100;
+const STACK_FPRESS_GRACE_MS = 450;
 const MANUAL_ABSORB_WINDOW_MS = 15000;
 
 function collectRecentIds<T>(map: Map<T, number>, now: number): ReadonlySet<T> {
@@ -306,6 +309,17 @@ export default function App() {
       const [action, category, x, y] = parts;
       if (action === 'ui') return;
       if (action === 'action') {
+        if (category === 'fpress') {
+          const now = Date.now();
+          for (const [id, expiresAt] of recentFoundRef.current) {
+            const p = PLACE_BY_ID.get(id);
+            if (p && CO_LOCATED_STACK_CATEGORIES.has(p.cat)) {
+              const markedAt = expiresAt - STACK_PICKUP_WINDOW_MS;
+              if (now - markedAt >= STACK_FPRESS_GRACE_MS) recentFoundRef.current.delete(id);
+            }
+          }
+          return;
+        }
         if (category === 'mark') {
           const mx = parts.length >= 4 ? Number(parts[2]) : NaN;
           const my = parts.length >= 4 ? Number(parts[3]) : NaN;
@@ -438,7 +452,10 @@ export default function App() {
           return;
         }
         const id = place.id;
-        recentFoundRef.current.set(id, now + RECENT_PICKUP_WINDOW_MS);
+        const windowMs = CO_LOCATED_STACK_CATEGORIES.has(place.cat)
+          ? STACK_PICKUP_WINDOW_MS
+          : RECENT_PICKUP_WINDOW_MS;
+        recentFoundRef.current.set(id, now + windowMs);
         const twin = place.cat === 'puzzle'
           ? CATALOG.find((other) => other !== place && isTwin(place, other))
           : null;

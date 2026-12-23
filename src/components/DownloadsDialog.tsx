@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useI18n, type Lang } from '../lib/i18n';
 
-export const APP_VERSION = '1.0.3';
+export const APP_VERSION = '1.0.4';
 
 const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
@@ -38,6 +38,53 @@ const ghExe = (tag: string) =>
 const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`;
 
 const LOCALIZED_RELEASES: Record<string, Record<Lang, { name: string; notes: string[] }>> = {
+  'v1.0.4': {
+    ru: {
+      name: 'Атлас 1.0.4 · Уличные слухи, полный перевод 1 492 меток и умные скопления',
+      notes: [
+        'Полностью доработаны «Уличные слухи» (129 меток): перенесены в «Находки и коллекции» и включены по умолчанию вместе с почтовыми ящиками, переведены все 116 английских названий, добавлена автоотметка по награде «Унции ×1000», экрану чтения и нажатию F.',
+        'Полный перевод всех остальных категорий (0 непереведённых названий из 1 492): переведены 37 аудиозаписей «Магнитной киматики», 18 магазинов, 3 сюжетные точки, «Газетный киоск «Вовремя»», восстановлены настоящие названия всех 5 Всеобщих кошмаров и точный подтип сундука #1500106045.',
+        'Визуальное разведение наложенных меток на карте (26 пар уличных слухов, скопления электроядер, песка когнито, омелы и унций в канализации) — каждую метку теперь видно и можно открыть кликом.',
+        'Автоотметка плотных скоплений ресурсов и уличных слухов по очереди при быстром сборе + распознавание баннеров Всеобщих кошмаров, «Королевского конного турнира», «Обычных поручений», «Кризиса разрешён» и «Аннотации».',
+      ],
+    },
+    en: {
+      name: 'Atlas 1.0.4 · Streetside Gossips, Full 1,492-Marker Polish & Overlap Spread',
+      notes: [
+        'Upgraded all 129 Streetside Gossips: moved into Collectibles & enabled by default alongside Mailboxes, fully localized all 116 titles, and added automatic marking via standalone Ounces (×1000), reading screen, and F interaction.',
+        'Completed polish across all remaining categories (zero untranslated titles out of 1,492): localized 37 audio records, 18 shops, 3 story locations, In-Time Newsstand, restored all 5 real Collective Nightmare names, and fixed missing chest subtype #1500106045.',
+        'Added deterministic micro-spread on the map for stacked overworld and sewer markers (26 exact-coordinate gossip pairs, resource clusters, and sewer ounces) so every icon is individually visible and clickable.',
+        'Added co-located stack auto-marking for clustered resources and gossips, plus top-banner OCR recognition for Collective Nightmares, Royal Equestrian Tournament, Casual Commissions, Crisis Resolved, and Cognito Pin activations.',
+      ],
+    },
+    zh: {
+      name: '阿特拉斯 1.0.4 · 街头逸闻完善、全 1,492 标点润色与重叠展开',
+      notes: [
+        '全面升级 129 个「街头逸闻」：移入「收集与探索」并与邮筒默认开启，支持通过「盎司 ×1000」、阅读界面与 F 交互自动标记。',
+        '补全全部 23 个分类的名称与子类型：恢复 5 座「集体梦魇」真实名称，修正宝箱 #1500106045 子类型，完善全部唱片、商店与地标文案。',
+        '地图新增重叠标点微距展开（含 26 组同坐标街头逸闻、带电核心/认知之砂堆叠点与下水道盎司），每个标点都清晰可点击。',
+        '支持相邻堆叠资源与逸闻逐个自动标记，并新增集体梦魇、皇家马术锦标赛与危机事件顶部横幅识别。',
+      ],
+    },
+    ja: {
+      name: 'アトラス 1.0.4 · 街の噂・全1,492マーカー改善＆重なり展開',
+      notes: [
+        '129件の「街の噂」を収集グループへ移動し郵便ポストと共に初期表示化。オンス×1000・閲覧画面・Fキー操作での自動チェックに対応。',
+        '全23カテゴリを総点検：5つの「集合悪夢」の本来の名称を復元し、宝箱 #1500106045 の種別抜けや全レコード・店舗表記を整備。',
+        '同座標に重なるマーカー（街の噂26組・帯電コアやコグニトサンドの密集点・下水道オンス）を地図上で微展開し、個別にクリック可能に。',
+        '密集した素材・街の噂を1つずつ自動マーク可能にし、集合悪夢・王室乗馬大会・危機対応の完了バナー認識を追加。',
+      ],
+    },
+    ko: {
+      name: '아틀라스 1.0.4 · 거리의 소문 개선, 전체 1,492개 마커 정비 및 겹침 펼치기',
+      notes: [
+        '129개 「거리의 소문」을 수집 그룹으로 이동해 우체통과 함께 기본 활성화하고, 온스 ×1000 보상·읽기 화면·F 상호작용 자동 체크를 지원합니다.',
+        '전체 23개 분류 정비: 5개 「집단 악몽」의 실제 이름을 복원하고, 보물상자 #1500106045 유형 누락 및 모든 음반·상점·랜드마크 표기를 보완했습니다.',
+        '지도에서 겹쳐 있던 마커(동일 좌표 소문 26쌍, 밀집 자원, 하수도 온스)를 미세하게 펼쳐 모두 개별 클릭할 수 있게 했습니다.',
+        '밀집 자원·소문의 순차 자동 표시와 집단 악몽·왕실 승마 대회·위기 대응 배너 인식을 추가했습니다.',
+      ],
+    },
+  },
   'v1.0.3': {
     ru: {
       name: 'Атлас 1.0.3 · Стабильный радар в помещениях и точные входы в канализации',
@@ -220,15 +267,27 @@ const LOCALIZED_RELEASES: Record<string, Record<Lang, { name: string; notes: str
 
 const FALLBACK_RELEASES: ReleaseEntry[] = [
   {
+    tag: 'v1.0.4',
+    version: '1.0.4',
+    name: LOCALIZED_RELEASES['v1.0.4'].ru.name,
+    publishedAt: '2026-12-23T19:30:00Z',
+    sizeBytes: 37870000,
+    downloadUrl: FAST_LATEST_URL,
+    installerUrl: ghExe('v1.0.4'),
+    installerSizeBytes: 38040000,
+    mirrorUrl: ghZip('v1.0.4'),
+    releaseUrl: ghTag('v1.0.4'),
+    notes: LOCALIZED_RELEASES['v1.0.4'].ru.notes,
+  },
+  {
     tag: 'v1.0.3',
     version: '1.0.3',
     name: LOCALIZED_RELEASES['v1.0.3'].ru.name,
     publishedAt: '2026-12-23T19:00:00Z',
-    sizeBytes: 37860000,
-    downloadUrl: FAST_LATEST_URL,
+    sizeBytes: 37857728,
+    downloadUrl: ghZip('v1.0.3'),
     installerUrl: ghExe('v1.0.3'),
-    installerSizeBytes: 38030000,
-    mirrorUrl: ghZip('v1.0.3'),
+    installerSizeBytes: 38032384,
     releaseUrl: ghTag('v1.0.3'),
     notes: LOCALIZED_RELEASES['v1.0.3'].ru.notes,
   },

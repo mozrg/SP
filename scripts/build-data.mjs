@@ -141,16 +141,32 @@ for (const [kind, gx, gy, gid, rawGname] of ggOver) {
   const gname = cleanName(rawGname);
   if (kind in chestTypes) {
     const gidNum = Number(String(gid ?? '').replace(/\D+/g, ''));
-    const near = places.find(([pid, cat, fx, fy]) => cat === 0 && (
-      Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 8 ||
-      (gidNum > 0 && pid % 1e7 === gidNum && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 20)
-    ));
+    const candidates = places
+      .filter(([pid, cat, fx, fy]) => cat === 0 && (
+        Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 8 ||
+        (gidNum > 0 && pid % 1e7 === gidNum && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 20)
+      ))
+      .map((row) => ({
+        row,
+        exactId: gidNum > 0 && row[0] % 1e7 === gidNum,
+        dist: Math.hypot(row[2] * 6144 - gx, row[3] * 4096 - gy),
+      }))
+      .sort((a, b) =>
+        a.exactId !== b.exactId ? (a.exactId ? -1 : 1) :
+        Boolean(a.row[4]) !== Boolean(b.row[4]) ? (a.row[4] ? 1 : -1) :
+        a.dist - b.dist,
+      );
+    const near = candidates[0]?.row;
     if (near && !near[4]) near[4] = chestTypes[kind];
   } else if (kind === 'document' && gname) {
-    const near = places.find(([, cat, fx, fy]) => cat === 8 && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 6);
+    const near = places
+      .filter(([, cat, fx, fy]) => cat === 8 && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 6)
+      .sort((a, b) => Math.hypot(a[2] * 6144 - gx, a[3] * 4096 - gy) - Math.hypot(b[2] * 6144 - gx, b[3] * 4096 - gy))[0];
     if (near && !near[4]) near[4] = gname;
   } else if (kind === 'record' && gname) {
-    const near = places.find(([, cat, fx, fy]) => cat === 18 && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 6);
+    const near = places
+      .filter(([, cat, fx, fy]) => cat === 18 && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 6)
+      .sort((a, b) => Math.hypot(a[2] * 6144 - gx, a[3] * 4096 - gy) - Math.hypot(b[2] * 6144 - gx, b[3] * 4096 - gy))[0];
     if (near && !near[4]) near[4] = gname;
   }
 }
@@ -195,7 +211,8 @@ for (const [kind, gx, gy, gid, rawGname] of ggOver) {
     const [catIdx, prefix, ruName] = extraLabels[kind];
     const id = numericId(prefix, gid);
     const row = [id, catIdx, +((gx / 6144).toFixed(7)), +((gy / 4096).toFixed(7))];
-    if (ruName) row.push(ruName);
+    const label = kind === 'collective-nightmares' ? (gname || ruName) : ruName;
+    if (label) row.push(label);
     places.push(row);
     continue;
   }

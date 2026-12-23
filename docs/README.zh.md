@@ -11,7 +11,7 @@
 **阿特拉斯 (Atlas)** 是面向《Silver Palace / 白银之城》的非官方银城交互地图与轻量级 Windows (x64) 游戏覆盖层，支持 40 Hz 实时小地图雷达定位、自动收集识别、建筑与下水道分层地图以及 **5 种界面语言**。
 
 <p align="center">
-  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ 下载 Windows 安装程序 (v1.0.3 · EXE)</strong></a>
+  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ 下载 Windows 安装程序 (v1.0.4 · EXE)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip">📦 便携版 ZIP</a>
   &nbsp;·&nbsp;

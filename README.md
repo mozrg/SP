@@ -11,7 +11,7 @@
 **Атлас** — интерактивная карта Сильвернии и лёгкий игровой оверлей для Windows (x64) с живым радаром (40 Гц), автоматическим засчитыванием собранного лута, поэтажными планами зданий и канализаций, а также поддержкой **5 языков**.
 
 <p align="center">
-  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Скачать установщик Windows (v1.0.3 · EXE)</strong></a>
+  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Скачать установщик Windows (v1.0.4 · EXE)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip">📦 Портативный ZIP</a>
   &nbsp;·&nbsp;
@@ -54,7 +54,7 @@
 
 | Поэтажные планы и канализации | Загрузка версий на сайте |
 | --- | --- |
-| ![Канализация · Центральное кольцо](docs/preview-floors.jpg) | ![Окно загрузки Атласа v1.0.3](docs/preview-downloads.jpg) |
+| ![Канализация · Центральное кольцо](docs/preview-floors.jpg) | ![Окно загрузки Атласа v1.0.4](docs/preview-downloads.jpg) |
 
 | Установщик Windows (5 языков) | Мобильная версия |
 | :---: | :---: |

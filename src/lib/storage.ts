@@ -5,9 +5,11 @@ import { sanitizeCategories, sanitizeIds } from './atlas';
 export const STORAGE_KEY = 'silvernia-atlas:v2';
 const NEW_DEFAULT_CATEGORIES: CategoryKey[] = ['adversary', 'commission', 'crisis'];
 const MIGRATION_KEY = 'silvernia-atlas:cat-mig-v3';
+const COLLECTIBLES_MIGRATION_KEY = 'silvernia-atlas:cat-mig-v4';
+const COLLECTIBLES_NEW_DEFAULTS: CategoryKey[] = ['observation', 'mailbox'];
 
 export interface PersistedState {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   found: number[];
   favorites: number[];
   active: CategoryKey[];
@@ -63,6 +65,10 @@ export function loadSnapshot(validIds: ReadonlySet<number>, storage?: Storage): 
     for (const key of NEW_DEFAULT_CATEGORIES) activeSet.add(key);
     try { store.setItem(MIGRATION_KEY, '1'); } catch { /* ignore */ }
   }
+  if ((data.version === 1 || data.version === 2) && active && active.length > 0 && !store.getItem(COLLECTIBLES_MIGRATION_KEY)) {
+    for (const key of COLLECTIBLES_NEW_DEFAULTS) activeSet.add(key);
+    try { store.setItem(COLLECTIBLES_MIGRATION_KEY, '1'); } catch { /* ignore */ }
+  }
   const migrate = (ids: unknown) => sanitizeIds(Array.isArray(ids)
     ? ids.map(id => typeof id === 'number' ? (aliases as Record<number, number>)[id] ?? id : id)
     : [], validIds);
@@ -91,7 +97,7 @@ export function saveSnapshot(
   if (!store) return false;
 
   const data: PersistedState = {
-    version: 2,
+    version: 3,
     found: [...snapshot.found].sort((a, b) => a - b),
     favorites: [...snapshot.favorites].sort((a, b) => a - b),
     active: [...snapshot.active],

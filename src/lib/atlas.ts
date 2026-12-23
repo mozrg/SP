@@ -45,7 +45,7 @@ export interface Place {
   category: Category;
 }
 
-const GENERIC_RAW_NAMES = new Set(['Cognito Pin', 'Corrupting Tide']);
+const GENERIC_RAW_NAMES = new Set(['Cognito Pin', 'Corrupting Tide', 'Story Location']);
 const TYPED_PREFIX_NAMES = new Set([
   'Обычный сундук',
   'Изысканный сундук',

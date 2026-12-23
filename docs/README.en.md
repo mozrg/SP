@@ -11,7 +11,7 @@
 **Atlas** is an interactive map of Silvernia and a lightweight Windows (x64) click-through overlay featuring a 40 Hz live minimap radar, automatic loot/pickup tracking, indoor building & sewer floorplans, and **5 interface languages**.
 
 <p align="center">
-  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Download Windows Installer (v1.0.3 · EXE)</strong></a>
+  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Download Windows Installer (v1.0.4 · EXE)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip">📦 Portable ZIP</a>
   &nbsp;·&nbsp;

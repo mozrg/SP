@@ -18,10 +18,28 @@ export interface PickupMatchOptions<Id = number> {
   recentFound?: ReadonlySet<Id>;
 }
 
-const CHALLENGE_CATEGORIES = new Set(['puzzle', 'boss', 'adversary', 'commission', 'crisis']);
+const CHALLENGE_CATEGORIES = new Set(['puzzle', 'boss', 'adversary', 'commission', 'crisis', 'dungeon']);
 const COMBAT_CHALLENGE_CATEGORIES = new Set(['boss', 'adversary', 'commission', 'crisis']);
 const BASIC_CHEST_NAMES = new Set(['Обычный сундук', 'Тайник на крыше', 'Праздничный сундук']);
 const RICH_CHEST_NAMES = new Set(['Изысканный сундук', 'Великолепный сундук', 'Роскошный сундук']);
+export const CO_LOCATED_STACK_CATEGORIES = new Set([
+  'observation',
+  'gold-mistletoe',
+  'can-conch',
+  'electrified-core',
+  'whitesand',
+  'cognito-sand',
+]);
+
+function isCoLocatedStack(a: Place, b: Place) {
+  if (a.cat !== b.cat || !CO_LOCATED_STACK_CATEGORIES.has(a.cat)) return false;
+  return Math.hypot((a.fx - b.fx) * 6144, (a.fy - b.fy) * 4096) <= 6;
+}
+
+function isCoLocatedIndoorStack(a: IndoorPoint, b: IndoorPoint) {
+  if (a.cat !== b.cat || a.cat !== 'ounce') return false;
+  return Math.hypot((a.fx - b.fx) * 6144, (a.fy - b.fy) * 4096) <= 6;
+}
 
 function findMatch(
   places: readonly Place[],
@@ -46,6 +64,8 @@ function findMatch(
       if (place.cat !== 'chest' || place.rawName !== 'Тайник на крыше') continue;
     } else if (category === 'document-read') {
       if (place.cat !== 'document') continue;
+    } else if (category === 'observation-read') {
+      if (place.cat !== 'observation') continue;
     } else if (category === 'parcel-retry') {
       // A late frame can confirm an existing parcel, never create a new one.
       if (place.cat !== 'lost-package') continue;
@@ -87,12 +107,26 @@ function findMatch(
       best = place;
     }
   }
+  // Если в плотном скоплении (<= 6 px, например два уличных слуха на одной вывеске или
+  // кучка электроядер/песка) один из соседей был отмечен только что (recentFound),
+  // возвращаем его, чтобы дубликат награды не отметил второго соседа раньше времени.
+  if (best && options?.recentFound?.size && CO_LOCATED_STACK_CATEGORIES.has(best.cat)) {
+    const recentSibling = candidates.find(
+      ([place]) => place !== best && options.recentFound!.has(place.id) && isCoLocatedStack(best!, place),
+    );
+    if (recentSibling) {
+      best = recentSibling[0];
+      distance = recentSibling[1];
+    }
+  }
   for (const [place, d] of candidates) {
-    if (best && place !== best && !isTwin(best, place) && d < second) second = d;
+    if (best && place !== best && !isTwin(best, place) && !isCoLocatedStack(best, place) && d < second) {
+      second = d;
+    }
   }
   const limit =
     category === 'boss' || category === 'adversary' || category === 'crisis' ? 68 :
-    category === 'commission' || category === 'banner-challenge' ? 58 :
+    category === 'commission' || category === 'banner-challenge' || category === 'dungeon' ? 58 :
     category === 'puzzle-reward' || category === 'task-reward' || category === 'combat-challenge' ? 52 :
     category === 'balloon' || ((category === 'small-reward' || category === 'loot-collectible') && best?.cat === 'balloon') ? 48 :
     category === 'parcel-retry' ? 38 :
@@ -102,7 +136,10 @@ function findMatch(
     category === 'loot-collectible' ? 30 :
     category === 'lock-reward' ? 28 :
     category === 'cache' ? 24 :
+    category === 'observation' ? 24 :
+    category === 'observation-read' ? 20 :
     category === 'document-read' ? 16 :
+    category === 'interact' && best?.cat === 'observation' ? 22 :
     category === 'interact' || category === 'nearby' ? 13 : 28;
   const margin = category === 'nearby' || category === 'interact'
     ? (distance <= 3 ? 3 : 5)
@@ -162,6 +199,20 @@ export function matchPickup(
       findMatch(places, 'banner-challenge', x, y, options)
     );
   }
+  if (category === 'ounce') {
+    // Уличные слухи награждают ровно «Унции ×1000» без репутации — сначала проверяем
+    // городской тайник с унциями, затем ближайший уличный слух.
+    return (
+      findMatch(places, 'ounce', x, y, options) ??
+      findMatch(places, 'observation', x, y, options)
+    );
+  }
+  if (category === 'document-read') {
+    return (
+      findMatch(places, 'document-read', x, y, options) ??
+      findMatch(places, 'observation-read', x, y, options)
+    );
+  }
   const hit = findMatch(places, category, x, y, options);
   if (hit) return hit;
   if (category === 'task-reward') {
@@ -203,6 +254,8 @@ const PASSIVE_LAG_FULL_CATEGORIES = new Set([
   'adversary',
   'commission',
   'crisis',
+  'dungeon',
+  'observation',
   'teleporter',
 ]);
 
@@ -341,8 +394,17 @@ function findIndoorMatch(
       best = pt;
     }
   }
+  if (best && options?.recentFound?.size && best.cat === 'ounce') {
+    const recentSibling = candidates.find(
+      ([pt]) => pt !== best && options.recentFound!.has(pt.id) && isCoLocatedIndoorStack(best!, pt),
+    );
+    if (recentSibling) {
+      best = recentSibling[0];
+      distance = recentSibling[1];
+    }
+  }
   for (const [pt, d] of candidates) {
-    if (best && pt !== best && d < second) second = d;
+    if (best && pt !== best && !isCoLocatedIndoorStack(best, pt) && d < second) second = d;
   }
   const limit = category === 'boss' ? 62 :
     category === 'puzzle-reward' || ((category === 'task-reward' || category === 'banner-challenge') && best?.cat === 'boss') ? 54 :
