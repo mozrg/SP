@@ -252,6 +252,7 @@ const DISTRICT_TEXT: Record<DistrictId, Record<NonRu, { name: string; shortName:
 const TYPED_PREFIX_TRANSLATIONS: Record<string, Record<NonRu, string>> = {
   'Обычный сундук': { en: 'Basic Chest', zh: '普通宝箱', ja: '普通の宝箱', ko: '일반 보물상자' },
   'Изысканный сундук': { en: 'Fine Chest', zh: '精致宝箱', ja: '精巧な宝箱', ko: '정교한 보물상자' },
+  'Великолепный сундук': { en: 'Luxury Chest', zh: '华丽宝箱', ja: '豪華な宝箱', ko: '화려한 보물상자' },
   'Роскошный сундук': { en: 'Luxury Chest', zh: '华丽宝箱', ja: '豪華な宝箱', ko: '화려한 보물상자' },
   'Праздничный сундук': { en: 'Festive Chest', zh: '节日宝箱', ja: '祝祭の宝箱', ko: '축제 보물상자' },
   'Тайник на крыше': { en: 'Rooftop Cache', zh: '屋顶暗格', ja: '屋上の隠し箱', ko: '옥상 은닉처' },

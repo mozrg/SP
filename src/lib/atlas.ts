@@ -49,6 +49,7 @@ const GENERIC_RAW_NAMES = new Set(['Cognito Pin', 'Corrupting Tide']);
 const TYPED_PREFIX_NAMES = new Set([
   'Обычный сундук',
   'Изысканный сундук',
+  'Великолепный сундук',
   'Роскошный сундук',
   'Праздничный сундук',
   'Волна скверны',
@@ -61,6 +62,13 @@ const TYPED_PREFIX_NAMES = new Set([
   'Особое реагирование',
   'Всеобщий кошмар',
 ]);
+
+/** Удаляет игровые теги разметки вида <i>...</i> и <i>...</> из сырых названий. */
+export function stripMarkup(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const cleaned = value.replace(/<\/?[a-zA-Z][^>]*>|<\/?>/g, '').replace(/\s+/g, ' ').trim();
+  return cleaned || undefined;
+}
 const SECTOR_COLUMNS = ['А', 'Б', 'В', 'Г', 'Д', 'Е'];
 const SECTOR_ROWS = 4;
 
@@ -129,7 +137,8 @@ export function buildCatalog(rows: RawPlaceRow[]): Place[] {
   const sorted = [...rows].sort((a, b) => a[0] - b[0]);
 
   const places: Place[] = sorted.map((row) => {
-    const [id, sourceIndex, fx, fy, rawName] = row;
+    const [id, sourceIndex, fx, fy, rawNameInput] = row;
+    const rawName = stripMarkup(rawNameInput);
     const category = CATEGORY_BY_SOURCE_INDEX[sourceIndex];
     if (!category) throw new Error(`Неизвестная категория с индексом ${sourceIndex}`);
 

@@ -11,7 +11,7 @@
 **Атлас** — интерактивная карта Сильвернии и лёгкий игровой оверлей для Windows (x64) с живым радаром (40 Гц), автоматическим засчитыванием собранного лута, поэтажными планами зданий и канализаций, а также поддержкой **5 языков**.
 
 <p align="center">
-  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Скачать установщик Windows (v1.0.1 · EXE)</strong></a>
+  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Скачать установщик Windows (v1.0.2 · EXE)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip">📦 Портативный ZIP</a>
   &nbsp;·&nbsp;
@@ -54,11 +54,11 @@
 
 | Поэтажные планы и канализации | Загрузка версий на сайте |
 | --- | --- |
-| ![Канализация · Центральное кольцо](docs/preview-floors.jpg) | ![Окно загрузки Атласа v1.0.1](docs/preview-downloads.jpg) |
+| ![Канализация · Центральное кольцо](docs/preview-floors.jpg) | ![Окно загрузки Атласа v1.0.2](docs/preview-downloads.jpg) |
 
 | Установщик Windows (5 языков) | Мобильная версия |
 | :---: | :---: |
-| <img src="docs/preview-installer.jpg" alt="Установщик Атласа v1.0.1" width="460" /> | <img src="docs/preview-mobile.jpg" alt="Мобильная версия Атласа" width="230" /> |
+| <img src="docs/preview-installer.jpg" alt="Установщик Атласа v1.0.2" width="460" /> | <img src="docs/preview-mobile.jpg" alt="Мобильная версия Атласа" width="230" /> |
 
 ## Сборка из исходников
 
@@ -68,7 +68,7 @@
 npm install
 npm run dev       # веб-версия для разработки (http://127.0.0.1:5173)
 npm run check     # юнит-тесты Vitest + production-сборка dist/
-.\desktop\release.ps1 1.0.1  # сборка оверлея, тесты, ZIP и установщик Atlas-Setup.exe
+.\desktop\release.ps1 1.0.2  # сборка оверлея, тесты, ZIP и установщик Atlas-Setup.exe
 ```
 
 ## Стек

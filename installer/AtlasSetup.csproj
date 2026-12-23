@@ -7,7 +7,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Atlas-Setup</AssemblyName>
     <ApplicationIcon>..\desktop\atlas.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Product>Atlas for Silver Palace</Product>
     <Company>Atlas Community</Company>
     <FileDescription>Atlas Setup — Silvernia Interactive Map &amp; Overlay</FileDescription>

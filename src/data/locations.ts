@@ -1,5 +1,6 @@
 import rawLocations from './locations.json';
 import type { CategoryKey } from './categories';
+import { resolveDistrict, type DistrictId } from './districts';
 
 export interface FloorLayer {
   id: string;
@@ -35,6 +36,16 @@ export const LOCATIONS: IndoorLocation[] = rawLocations as IndoorLocation[];
 export const LOCATION_BY_ID: Record<string, IndoorLocation> = Object.fromEntries(
   LOCATIONS.map((loc) => [loc.id, loc]),
 );
+
+export const LOCATION_DISTRICT_ID: Record<string, DistrictId> = Object.fromEntries(
+  LOCATIONS.map((loc) => [loc.id, resolveDistrict(loc.fx, loc.fy)]),
+) as Record<string, DistrictId>;
+
+export function getDistrictSewers(districtId: DistrictId): IndoorLocation[] {
+  return LOCATIONS.filter(
+    (loc) => loc.kind === 'sewer' && loc.points.length > 0 && LOCATION_DISTRICT_ID[loc.id] === districtId,
+  );
+}
 
 export const FLOOR_LOOKUP: Record<string, { location: IndoorLocation; floor: FloorLayer }> =
   Object.fromEntries(

@@ -5,18 +5,22 @@ import {
   getDistrictRoman,
   type DistrictId,
 } from '../data/districts';
+import { getDistrictSewers } from '../data/locations';
 import { formatCount, formatPercent } from '../lib/atlas';
 import { useI18n } from '../lib/i18n';
 import { getDistrictGroupText, getDistrictText } from '../lib/i18n-data';
+import { assetUrl } from '../lib/map';
 
 interface DistrictCardProps {
   districtId: DistrictId;
   total: number;
   foundCount: number;
+  indoorFound?: ReadonlySet<string>;
   onlyDistrict: boolean;
   onToggleOnlyDistrict: (value: boolean) => void;
   onCloseCard: () => void;
   onClearDistrict: () => void;
+  onOpenLocation?: (locationId: string) => void;
 }
 
 /** Карточка выбранного района: описание, прогресс и режим лута по району. */
@@ -24,10 +28,12 @@ export function DistrictCard({
   districtId,
   total,
   foundCount,
+  indoorFound,
   onlyDistrict,
   onToggleOnlyDistrict,
   onCloseCard,
   onClearDistrict,
+  onOpenLocation,
 }: DistrictCardProps) {
   const { lang, t } = useI18n();
   const cardRef = useRef<HTMLElement>(null);
@@ -35,6 +41,7 @@ export function DistrictCard({
   const distText = getDistrictText(districtId, lang);
   const groupText = getDistrictGroupText(district.group, lang);
   const percent = total > 0 ? (foundCount / total) * 100 : 0;
+  const sewers = getDistrictSewers(districtId);
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
@@ -104,6 +111,35 @@ export function DistrictCard({
         >
           <span style={{ width: `${Math.min(100, percent)}%` }} />
         </div>
+
+        {sewers.length > 0 && (
+          <div className="sp-district__sewers">
+            {sewers.map((sewer) => {
+              const sFound = sewer.points.filter((pt) => indoorFound?.has(pt.id)).length;
+              const sChests = sewer.points.filter((pt) => pt.cat === 'chest').length;
+              const isDone = sFound >= sewer.points.length;
+              return (
+                <button
+                  key={sewer.id}
+                  type="button"
+                  className={`sp-district__sewer-btn${isDone ? ' is-done' : ''}`}
+                  onClick={() => onOpenLocation?.(sewer.id)}
+                >
+                  <span className="sp-district__sewer-info">
+                    <img src={assetUrl('icons/sewer.webp')} alt="" draggable={false} />
+                    <span className="sp-district__sewer-text">
+                      <span className="sp-district__sewer-name">{sewer.name}</span>
+                      <span className="sp-district__sewer-meta">
+                        {t('sewerProgress', { found: sFound, total: sewer.points.length, chests: sChests })}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="sp-district__sewer-cta">{t('openSewerBtn')}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <p className="sp-card__desc">{distText.description}</p>
 

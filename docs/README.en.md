@@ -11,7 +11,7 @@
 **Atlas** is an interactive map of Silvernia and a lightweight Windows (x64) click-through overlay featuring a 40 Hz live minimap radar, automatic loot/pickup tracking, indoor building & sewer floorplans, and **5 interface languages**.
 
 <p align="center">
-  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Download Windows Installer (v1.0.1 · EXE)</strong></a>
+  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Download Windows Installer (v1.0.2 · EXE)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip">📦 Portable ZIP</a>
   &nbsp;·&nbsp;
@@ -54,11 +54,11 @@ Built with:
 
 | Indoor & Sewer Floorplans | Web Downloads Dialog |
 | --- | --- |
-| ![Central Toroid Sewer Floorplan](preview-floors.jpg) | ![Atlas v1.0.1 Downloads](preview-downloads.jpg) |
+| ![Central Toroid Sewer Floorplan](preview-floors.jpg) | ![Atlas v1.0.2 Downloads](preview-downloads.jpg) |
 
 | Windows Installer (5 Languages) | Mobile View |
 | :---: | :---: |
-| <img src="preview-installer.jpg" alt="Atlas v1.0.1 Installer" width="460" /> | <img src="preview-mobile.jpg" alt="Atlas Mobile View" width="230" /> |
+| <img src="preview-installer.jpg" alt="Atlas v1.0.2 Installer" width="460" /> | <img src="preview-mobile.jpg" alt="Atlas Mobile View" width="230" /> |
 
 ## Building from Source
 
@@ -68,7 +68,7 @@ Requires **Node.js 20+**, **.NET SDK**, **.NET Framework 4.8**, and **Windows SD
 npm install
 npm run dev       # web dev server (http://127.0.0.1:5173)
 npm run check     # Vitest unit tests + production build in dist/
-.\desktop\release.ps1 1.0.1  # build overlay, run tests, package ZIP & Atlas-Setup.exe
+.\desktop\release.ps1 1.0.2  # build overlay, run tests, package ZIP & Atlas-Setup.exe
 ```
 
 ## Disclaimer

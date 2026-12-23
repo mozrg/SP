@@ -46,7 +46,7 @@ sealed class RewardTracker {
         if(prompt != pending || now > expires) lockBannerUntil = 0;
         pending = prompt;
         before = mini;
-        expires = now + (prompt == "safe" ? 90000 : prompt == "search" ? 2700 : 12000);
+        expires = now + (prompt == "safe" ? 90000 : prompt == "search" ? 2700 : 25000);
     }
 
     public (string category,byte[] mini,byte[] fallback) Read(RewardSignals flags,byte[] mini,long now) {
@@ -71,18 +71,19 @@ sealed class RewardTracker {
             if(!showing) {
                 string category = puzzle ? "puzzle-reward" :
                     pending == "safe" && receiptBanner ? "lock-reward" :
-                    pending == "chest" ? "chest" :
+                    pending == "chest" ? (flags.HasFlag(RewardSignals.TenReputation) ? "chest-basic" : "chest-rich") :
                     task ? "task-reward" :
                     receiptBanner ? "banner-reward" :
                     flags.HasFlag(RewardSignals.TenReputation) ? "small-reward" : null;
                 if(category != null) {
-                    var location = category == "chest" ? before : mini;
+                    var isChest = category == "chest-basic" || category == "chest-rich";
+                    var location = isChest ? before : mini;
                     pending = null;
                     before = null;
                     pendingLootAt = 0;
                     pendingLootMini = pendingLootPrev = null;
                     showing = true;
-                    return (category,location,category == "chest" ? firstChest : previous);
+                    return (category,location,isChest ? firstChest : previous);
                 }
                 // Live rising-edge Coins+Reputation without a prompt/banner (fast-opened chest,
                 // balloon, mailbox, or street event). Wait 280ms so Banner/Task/Puzzle can win first.
@@ -103,7 +104,7 @@ sealed class RewardTracker {
                 pendingLootAt = 0;
                 pendingLootMini = pendingLootPrev = null;
                 showing = true;
-                return ("loot-reward", loc, fb);
+                return ("loot-rich", loc, fb);
             }
         }
         if(flags.HasFlag(RewardSignals.Parcel)) return ("lost-package",mini,previous);

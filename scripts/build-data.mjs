@@ -19,6 +19,10 @@ const categories = [
 
 const used = new Set();
 const aliases = {};
+const cleanName = s =>
+  typeof s === 'string'
+    ? s.replace(/<\/?[a-zA-Z][^>]*>|<\/?>/g, '').replace(/\s+/g, ' ').trim() || undefined
+    : undefined;
 
 const places = read('prydwen-points.json').map(([key, worldX, worldY, name]) => {
   const [type, number] = key.split('-');
@@ -40,7 +44,8 @@ const places = read('prydwen-points.json').map(([key, worldX, worldY, name]) => 
   if (!Number.isSafeInteger(id) || used.has(id)) throw new Error(key);
   used.add(id);
   const row = [id, category, +((x / 6144).toFixed(7)), +((y / 4096).toFixed(7))];
-  if (name) row.push(name);
+  const cleaned = cleanName(name);
+  if (cleaned) row.push(cleaned);
   return row;
 });
 
@@ -129,10 +134,11 @@ for (const row of places.slice()) {
 const chestTypes = {
   chest1: 'Обычный сундук',
   chest2: 'Изысканный сундук',
-  chest3: 'Роскошный сундук',
+  chest3: 'Великолепный сундук',
   'festive-chest': 'Праздничный сундук',
 };
-for (const [kind, gx, gy, gid, gname] of ggOver) {
+for (const [kind, gx, gy, gid, rawGname] of ggOver) {
+  const gname = cleanName(rawGname);
   if (kind in chestTypes) {
     const gidNum = Number(String(gid ?? '').replace(/\D+/g, ''));
     const near = places.find(([pid, cat, fx, fy]) => cat === 0 && (
@@ -178,7 +184,8 @@ const extraLabels = {
 };
 
 const usedOldObs = new Set();
-for (const [kind, gx, gy, gid, gname] of ggOver) {
+for (const [kind, gx, gy, gid, rawGname] of ggOver) {
+  const gname = cleanName(rawGname);
   if (kind === 'corrupting-tide') {
     const near = places.find(([, cat, fx, fy]) => cat === 11 && Math.hypot(fx * 6144 - gx, fy * 4096 - gy) <= 8);
     if (near && !near[4]) near[4] = 'Волна скверны';

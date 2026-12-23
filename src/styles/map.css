@@ -795,7 +795,8 @@
   opacity: 0.94;
 }
 
-.map-shell--district-selected .district-label-icon.is-dimmed {
+.map-shell--district-selected .district-label-icon.is-dimmed,
+.map-shell--district-selected .district-label-icon.is-selected {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;

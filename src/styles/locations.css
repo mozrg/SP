@@ -51,17 +51,35 @@
 
 .loc-pin__count {
   position: absolute;
-  right: -3px;
-  bottom: -2px;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
+  right: -4px;
+  bottom: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3.5px;
   border: 1px solid #6fd3cc;
   border-radius: 7px;
   background: #0b1b26;
   color: #bff6ef;
-  font: 700 9px/11px var(--font-mono);
+  font: 700 9px/12px var(--font-mono);
   text-align: center;
+}
+
+.loc-pin__count--todo {
+  border-color: #f3d9a6;
+  background: #23190c;
+  color: #ffe8b8;
+  box-shadow: 0 0 6px rgba(243, 217, 166, 0.45);
+}
+
+.loc-pin__count--done {
+  border-color: #5ee6b3;
+  background: #0c2620;
+  color: #7df2c7;
+}
+
+.loc-pin.is-hidden {
+  display: none !important;
+  pointer-events: none;
 }
 
 .loc-pin:hover,

@@ -20,6 +20,8 @@ export interface PickupMatchOptions<Id = number> {
 
 const CHALLENGE_CATEGORIES = new Set(['puzzle', 'boss', 'adversary', 'commission', 'crisis']);
 const COMBAT_CHALLENGE_CATEGORIES = new Set(['boss', 'adversary', 'commission', 'crisis']);
+const BASIC_CHEST_NAMES = new Set(['Обычный сундук', 'Тайник на крыше', 'Праздничный сундук']);
+const RICH_CHEST_NAMES = new Set(['Изысканный сундук', 'Великолепный сундук', 'Роскошный сундук']);
 
 function findMatch(
   places: readonly Place[],
@@ -60,6 +62,13 @@ function findMatch(
       if (!COMBAT_CHALLENGE_CATEGORIES.has(place.cat)) continue;
     } else if (category === 'task-chest') {
       if (place.cat !== 'chest') continue;
+    } else if (category === 'basic-chest') {
+      if (place.cat !== 'chest' || (place.rawName && !BASIC_CHEST_NAMES.has(place.rawName))) continue;
+    } else if (category === 'rich-chest') {
+      if (place.cat !== 'chest' || !place.rawName || !RICH_CHEST_NAMES.has(place.rawName)) continue;
+    } else if (category === 'rich-chest-or-puzzle') {
+      const isRichChest = place.cat === 'chest' && Boolean(place.rawName && RICH_CHEST_NAMES.has(place.rawName));
+      if (!isRichChest && place.cat !== 'puzzle') continue;
     } else if (category === 'loot-collectible') {
       if (place.cat !== 'chest' && place.cat !== 'balloon' && place.cat !== 'mailbox') continue;
     } else if (category === 'chest') {
@@ -118,11 +127,32 @@ export function matchPickup(
   if (category === 'banner-reward') {
     // Center "Получено" + loot banner: check an adjacent safe first, then any street
     // clearance/challenge/puzzle (Зачистка, Сильный противник, Поручение, Угроза, Головоломка),
-    // and finally a chest.
+    // and finally a Fine/Luxury chest (never let a street Basic Chest steal a commission banner!).
     return (
       findMatch(places, 'lock-reward', x, y, options) ??
       findMatch(places, 'banner-challenge', x, y, options) ??
-      findMatch(places, 'task-chest', x, y, options)
+      findMatch(places, 'rich-chest', x, y, options)
+    );
+  }
+  if (category === 'chest-basic') {
+    return (
+      findMatch(places, 'basic-chest', x, y, options) ??
+      findMatch(places, 'chest', x, y, options) ??
+      findMatch(places, 'combat-challenge', x, y, options)
+    );
+  }
+  if (category === 'chest-rich') {
+    return (
+      findMatch(places, 'rich-chest-or-puzzle', x, y, options) ??
+      findMatch(places, 'chest', x, y, options) ??
+      findMatch(places, 'combat-challenge', x, y, options)
+    );
+  }
+  if (category === 'loot-rich') {
+    return (
+      findMatch(places, 'rich-chest-or-puzzle', x, y, options) ??
+      findMatch(places, 'banner-challenge', x, y, options) ??
+      findMatch(places, 'loot-collectible', x, y, options)
     );
   }
   if (category === 'loot-reward') {
@@ -192,9 +222,11 @@ export function matchDelayedPickup(
   const effCategory =
     category === 'small-reward' || category === 'loot-reward'
       ? 'balloon'
-      : PASSIVE_LAG_FULL_CATEGORIES.has(category)
-        ? category
-        : null;
+      : category === 'loot-rich' || category === 'chest-rich' || category === 'chest-basic' || category === 'chest'
+        ? 'banner-challenge'
+        : PASSIVE_LAG_FULL_CATEGORIES.has(category)
+          ? category
+          : null;
   if (!effCategory) return null;
   for (const [sx, sy] of lagTrail) {
     if (!Number.isFinite(sx) || !Number.isFinite(sy)) continue;
@@ -291,7 +323,7 @@ function findIndoorMatch(
       if (pt.cat !== 'puzzle' && pt.cat !== 'boss') continue;
     } else if (category === 'task-chest') {
       if (pt.cat !== 'chest') continue;
-    } else if (category === 'chest') {
+    } else if (category === 'chest' || category === 'chest-basic' || category === 'chest-rich' || category === 'loot-rich') {
       if (pt.cat !== 'chest' && pt.cat !== 'puzzle') continue;
     } else if (category === 'interact') {
       if (!['document', 'ounce', 'teleporter'].includes(pt.cat)) continue;

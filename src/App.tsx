@@ -64,9 +64,12 @@ import { TopBar, type GroupStat } from './components/TopBar';
 const REWARD_NAMES: Record<string, string> = {
   'parcel-retry': 'потерянная посылка',
   'small-reward': 'шар, ящик или сундук',
+  'chest-basic': 'обычный сундук',
+  'chest-rich': 'изысканный сундук или загадка',
   'task-reward': 'завершённое задание',
   'banner-reward': 'награда за событие',
   'loot-reward': 'награда',
+  'loot-rich': 'изысканный сундук или событие',
   'lock-reward': 'сейф',
   'puzzle-reward': 'головоломка',
   'document-read': 'документ',
@@ -110,11 +113,12 @@ interface ToastState {
 type ToastInput = string | Omit<ToastState, 'id'>;
 
 const RECENT_PICKUP_WINDOW_MS = 2200;
+const MANUAL_ABSORB_WINDOW_MS = 15000;
 
 function collectRecentIds<T>(map: Map<T, number>, now: number): ReadonlySet<T> {
   const recent = new Set<T>();
-  for (const [id, time] of map) {
-    if (now - time <= RECENT_PICKUP_WINDOW_MS) recent.add(id);
+  for (const [id, expiresAt] of map) {
+    if (expiresAt >= now) recent.add(id);
     else map.delete(id);
   }
   return recent;
@@ -396,7 +400,7 @@ export default function App() {
             );
           if (indoorHit) {
             if (!indoorFound.has(indoorHit.id)) {
-              recentIndoorFoundRef.current.set(indoorHit.id, now);
+              recentIndoorFoundRef.current.set(indoorHit.id, now + RECENT_PICKUP_WINDOW_MS);
               setIndoorFound((previous) => new Set(previous).add(indoorHit.id));
               showToast({
                 kind: 'found',
@@ -434,11 +438,11 @@ export default function App() {
           return;
         }
         const id = place.id;
-        recentFoundRef.current.set(id, now);
+        recentFoundRef.current.set(id, now + RECENT_PICKUP_WINDOW_MS);
         const twin = place.cat === 'puzzle'
           ? CATALOG.find((other) => other !== place && isTwin(place, other))
           : null;
-        if (twin) recentFoundRef.current.set(twin.id, now);
+        if (twin) recentFoundRef.current.set(twin.id, now + RECENT_PICKUP_WINDOW_MS);
         const nextFoundTotal = found.size + 1 + (twin && !found.has(twin.id) ? 1 : 0);
         setFound((previous) => {
           const next = new Set(previous).add(id);
@@ -628,12 +632,12 @@ export default function App() {
         .chrome?.webview;
       const markPlace = (place: Place) => {
         const now = Date.now();
-        recentFoundRef.current.set(place.id, now);
+        recentFoundRef.current.set(place.id, now + MANUAL_ABSORB_WINDOW_MS);
         const twin =
           place.cat === 'puzzle'
             ? CATALOG.find((other) => other !== place && isTwin(place, other))
             : null;
-        if (twin) recentFoundRef.current.set(twin.id, now);
+        if (twin) recentFoundRef.current.set(twin.id, now + MANUAL_ABSORB_WINDOW_MS);
         const nextTotal = found.size + 1 + (twin && !found.has(twin.id) ? 1 : 0);
         setFound((previous) => {
           const next = new Set(previous).add(place.id);
@@ -683,7 +687,7 @@ export default function App() {
           floorId,
         );
         if (indoorHit) {
-          recentIndoorFoundRef.current.set(indoorHit.id, Date.now());
+          recentIndoorFoundRef.current.set(indoorHit.id, Date.now() + MANUAL_ABSORB_WINDOW_MS);
           setIndoorFound((previous) => new Set(previous).add(indoorHit.id));
           showToast({
             kind: 'found',
@@ -1054,6 +1058,7 @@ export default function App() {
     categoryCounts: CATEGORY_COUNTS,
     foundByCategory,
     found,
+    indoorFound,
     favorites,
     favoritePlaces,
     selectedId,
@@ -1226,10 +1231,15 @@ export default function App() {
             districtId={selectedDistrictId}
             total={districtStats[selectedDistrictId].total}
             foundCount={districtStats[selectedDistrictId].found}
+            indoorFound={indoorFound}
             onlyDistrict={onlyDistrict}
             onToggleOnlyDistrict={handleToggleOnlyDistrict}
             onCloseCard={() => setDistrictCardOpen(false)}
             onClearDistrict={clearDistrict}
+            onOpenLocation={(locationId) => {
+              setDistrictCardOpen(false);
+              mapApiRef.current?.openLocation(locationId);
+            }}
           />
         )}
 

@@ -12,6 +12,8 @@ import { Layers, LocateFixed, Maximize2, Shuffle, X, ZoomIn, ZoomOut } from 'luc
 import { CATEGORIES, CATEGORY_BY_KEY, type CategoryKey } from '../data/categories';
 import {
   FLOOR_LOOKUP,
+  LOCATION_BY_ID,
+  LOCATION_DISTRICT_ID,
   LOCATIONS,
   type FloorLayer,
   type IndoorLocation,
@@ -60,6 +62,7 @@ export interface MapApi {
   zoomOut: () => void;
   home: () => void;
   panBy: (dx: number, dy: number) => void;
+  openLocation: (locationId: string) => void;
 }
 
 interface MapViewProps {
@@ -242,6 +245,7 @@ export function MapView({
   const selectedDistrictRef = useRef<DistrictId | null>(selectedDistrictId);
   const districtLayersRef = useRef<Map<DistrictId, L.Polygon>>(new Map());
   const districtLabelsRef = useRef<Map<DistrictId, L.Marker>>(new Map());
+  const locationPinMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const districtGroupRef = useRef<L.LayerGroup | null>(null);
   const districtLabelsGroupRef = useRef<L.LayerGroup | null>(null);
   const districtMaskRef = useRef<L.Polygon | null>(null);
@@ -875,10 +879,11 @@ export function MapView({
     layerRef.current = L.layerGroup().addTo(map);
     floorLayerGroupRef.current = L.layerGroup().addTo(map);
     const locPins = L.layerGroup().addTo(map);
+    const locPinMap = new Map<string, L.Marker>();
     for (const loc of LOCATIONS) {
       const countText = loc.floors.length > 1 ? String(loc.floors.length) : '';
       const glyph = loc.kind === 'sewer'
-        ? `<span class="loc-pin__glyph loc-pin__glyph--img"><img src="${assetUrl('icons/sewer.webp')}" alt="" draggable="false" />${countText ? `<span class="loc-pin__count">${countText}</span>` : ''}</span>`
+        ? `<span class="loc-pin__glyph loc-pin__glyph--img"><img src="${assetUrl('icons/sewer.webp')}" alt="" draggable="false" />${loc.points.length > 0 ? `<span class="loc-pin__count loc-pin__count--todo">${loc.points.length}</span>` : ''}</span>`
         : `<span class="loc-pin__glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/></svg>${countText}</span>`;
       const pinW = loc.kind === 'sewer' ? 28 : countText ? 30 : 24;
       const pinH = loc.kind === 'sewer' ? 28 : 24;
@@ -905,8 +910,10 @@ export function MapView({
       });
       marker.on('click', () => openLocationFloor(loc));
       marker.addTo(locPins);
+      locPinMap.set(loc.id, marker);
     }
     locationPinsGroupRef.current = locPins;
+    locationPinMarkersRef.current = locPinMap;
 
     // Контуры районов, их подписи и «прожектор» для выбранного квартала.
     const districtGroup = L.layerGroup();
@@ -1370,6 +1377,47 @@ export function MapView({
     applyDistrictStyles();
   }, [lang, applyDistrictStyles]);
 
+  // ── 6c. Живые счётчики канализаций и фильтрация входов по району ──────────
+  useEffect(() => {
+    for (const loc of LOCATIONS) {
+      const marker = locationPinMarkersRef.current.get(loc.id);
+      if (!marker) continue;
+      const hiddenByDistrict = Boolean(
+        restrictDistrictId && LOCATION_DISTRICT_ID[loc.id] !== restrictDistrictId,
+      );
+      if (loc.kind === 'sewer' && loc.points.length > 0) {
+        let foundCnt = 0;
+        let chestCnt = 0;
+        for (const pt of loc.points) {
+          if (indoorFound.has(pt.id)) foundCnt += 1;
+          if (pt.cat === 'chest') chestCnt += 1;
+        }
+        const remaining = loc.points.length - foundCnt;
+        const badgeHtml =
+          remaining > 0
+            ? `<span class="loc-pin__count loc-pin__count--todo">${remaining}</span>`
+            : `<span class="loc-pin__count loc-pin__count--done">✓</span>`;
+        marker.setIcon(
+          L.divIcon({
+            className: `loc-pin loc-pin--sewer${hiddenByDistrict ? ' is-hidden' : ''}`,
+            html: `<span class="loc-pin__glyph loc-pin__glyph--img"><img src="${assetUrl('icons/sewer.webp')}" alt="" draggable="false" />${badgeHtml}</span>`,
+            iconSize: L.point(28, 28),
+            iconAnchor: L.point(14, 14),
+          }),
+        );
+        const progress = t('sewerProgress', {
+          found: foundCnt,
+          total: loc.points.length,
+          chests: chestCnt,
+        });
+        marker.setTooltipContent(`${escapeHtml(loc.name)} · ${escapeHtml(progress)}`);
+      } else {
+        const el = marker.getElement();
+        if (el) el.classList.toggle('is-hidden', hiddenByDistrict);
+      }
+    }
+  }, [indoorFound, restrictDistrictId, lang, t]);
+
   const scale = useMemo(() => getScaleBar(view.zoom, 112, lang), [view.zoom, lang]);
   const zoomFactor =
     lang === 'ru' ? (2 ** view.zoom).toFixed(2).replace('.', ',') : (2 ** view.zoom).toFixed(2);
@@ -1411,6 +1459,10 @@ export function MapView({
 
         pendingFitRef.current = false;
         map.panBy([dx, dy], { animate: !prefersReducedMotion(), duration: 0.25 });
+      },
+      openLocation: (locationId: string) => {
+        const loc = LOCATION_BY_ID[locationId];
+        if (loc) openLocationFloor(loc);
       },
     };
     return () => {

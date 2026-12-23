@@ -3,7 +3,7 @@ import { buildCatalog, type RawPlaceRow } from './atlas';
 import rawPlaces from '../data/places.json';
 import { expect, test } from 'vitest';
 import type { Place } from './atlas';
-import { LOCATION_BY_ID } from '../data/locations';
+import { LOCATION_BY_ID, getDistrictSewers } from '../data/locations';
 import {
   findManualIndoorMarkTarget,
   findManualMarkTarget,
@@ -322,4 +322,42 @@ test('manual F8 mark hotkey picks closest uncollected marker right under player 
       '11601',
     )?.id,
   ).toBe(sewerChest.id);
+});
+
+test('strips rich-text tags from documents, disambiguates twin balcony chests, protects commissions, and links district sewers', () => {
+  const places = buildCatalog(rawPlaces as RawPlaceRow[]);
+
+  // 1. Zero raw HTML/UE markup tags in any title or rawName across all 1,492 markers.
+  for (const p of places) {
+    expect(p.title).not.toMatch(/[<>]/);
+    if (p.rawName) expect(p.rawName).not.toMatch(/[<>]/);
+  }
+  const handbook = places.find((p) => p.id === 1500040097)!;
+  expect(handbook.title).toBe('Справочник Общества изучения невероятных новостей');
+  expect(handbook.rawName).toBe('Unbelievable News Research Society Handbook');
+
+  // 2. Balcony twin chests (28:00 in video): 1000000109016 (Basic, 4158,2436) and 1000000109049 (Fine, 4157,2445).
+  // Standing equidistant at (4167, 2441): rich reward (x20 Rep) cleanly picks the Fine Chest first!
+  const fineHit = matchPickup(places, 'loot-rich', 4167, 2441);
+  expect(fineHit?.id).toBe(1000000109049);
+  // Second reward (x10 Rep) cleanly picks the Basic Chest with the Fine Chest already found!
+  const basicHit = matchPickup(places, 'small-reward', 4167, 2441, {
+    found: new Set([1000000109049]),
+  });
+  expect(basicHit?.id).toBe(1000000109016);
+
+  // 3. Center Получено banner (15:16 Кошачий побег at 4514, 2367) must NOT falsely steal Basic Chest #800109015 (4530, 2351).
+  expect(matchPickup(places, 'banner-reward', 4514, 2367)).toBeNull();
+  const catCommission = places.find((p) => p.cat === 'commission' && p.rawName === 'Побег кошек' && p.district === 'south-church');
+  if (catCommission) {
+    expect(
+      matchDelayedPickup(places, 'banner-reward', [[catCommission.fx * 6144 + 4, catCommission.fy * 4096 - 4]])?.id,
+    ).toBe(catCommission.id);
+  }
+
+  // 4. South Church Quarter exposes sewer-south-church-quarter with its 6 underground chests (4 Basic + 2 Fine).
+  const scSewers = getDistrictSewers('south-church');
+  expect(scSewers.map((s) => s.id)).toContain('sewer-south-church-quarter');
+  const scSewerChests = scSewers[0].points.filter((pt) => pt.cat === 'chest');
+  expect(scSewerChests.length).toBe(6);
 });

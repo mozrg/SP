@@ -724,8 +724,11 @@ class Overlay : Form {
                 interaction.Press(now);
                 rewards.Press(now);
                 notices.Remove("chest");
+                notices.Remove("chest-basic");
+                notices.Remove("chest-rich");
                 notices.Remove("small-reward");
                 notices.Remove("loot-reward");
+                notices.Remove("loot-rich");
                 notices.Remove("record");
                 notices.Remove("document");
                 notices.Remove("document-read");
@@ -736,6 +739,8 @@ class Overlay : Form {
             else if(edge && lastPrompt != null && now - lastPromptAt <= 350) prompt = lastPrompt;
             if(edge || prompt == "chest" || prompt == "search" || prompt == "safe" || prompt == "interact")
                 RecordActionSpot(now, edge ? (prompt ?? "f-press") : prompt, edge);
+            if(prompt == "dialog" || (edge && prompt == "interact"))
+                RecordQuestSpot(now);
             if(edge && prompt != "chest" && prompt != "safe" && prompt != "search" && prompt != "dialog") {
                 lock(trackStateLock) {
                     if(lastPosition.HasValue && lastLocatedAt > 0 && now - lastLocatedAt <= 450) {
@@ -748,7 +753,8 @@ class Overlay : Form {
             using var crop = CaptureScreen(map);
             var mini = Encode(crop);
             lastMini = mini;
-            if(GetForegroundWindow() != window) { trackActive = false; interaction.Reset(); rewards.Reset(); fReadAt = 0; return; }
+            // Do NOT reset RewardTracker on brief Alt-Tab focus loss so delayed chest rewards still match on return!
+            if(GetForegroundWindow() != window) { trackActive = false; interaction.Reset(); fReadAt = 0; return; }
             if(fReadAt > 0) {
                 long elapsedRead = now - fReadAt;
                 if(elapsedRead > 1500) {
@@ -769,7 +775,7 @@ class Overlay : Form {
             if(now >= nextReward) {
                 nextReward = now+110;
                 var flags = DetectReward(bounds,CaptureScreen);
-                if(GetForegroundWindow() != window) { trackActive = false; interaction.Reset(); rewards.Reset(); return; }
+                if(GetForegroundWindow() != window) { trackActive = false; interaction.Reset(); return; }
                 var reward = rewards.Read(flags,mini,now);
                 if(reward.category != null) Notice(reward.category,reward.mini,now,reward.fallback);
             }
@@ -1001,8 +1007,24 @@ class Overlay : Form {
     OpenCvSharp.Point fReadPos;
     readonly List<(long time,OpenCvSharp.Point pos,string floorId)> trail = new List<(long,OpenCvSharp.Point,string)>();
     readonly List<(long time,OpenCvSharp.Point pos,string floorId,string kind,bool isPress)> actionSpots = new List<(long,OpenCvSharp.Point,string,string,bool)>();
+    readonly List<(long time,OpenCvSharp.Point pos,string floorId)> questSpots = new List<(long,OpenCvSharp.Point,string)>();
     static double Distance(OpenCvSharp.Point a,OpenCvSharp.Point b) =>
         Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2));
+
+    void RecordQuestSpot(long now) {
+        lock(trackStateLock) {
+            if(!lastPosition.HasValue || lastLocatedAt <= 0 || now - lastLocatedAt > 3500) return;
+            var pos = lastPosition.Value;
+            var fl = lastFloorId;
+            if(questSpots.Count > 0) {
+                var prev = questSpots[questSpots.Count - 1];
+                if(now - prev.time < 1500 && prev.floorId == fl && Distance(prev.pos, pos) < 18) return;
+            }
+            questSpots.Add((now, pos, fl));
+            while(questSpots.Count > 0 && now - questSpots[0].time > 90000) questSpots.RemoveAt(0);
+            if(questSpots.Count > 24) questSpots.RemoveRange(0, questSpots.Count - 24);
+        }
+    }
 
     void RecordActionSpot(long now, string kind, bool isPress) {
         lock(trackStateLock) {
@@ -1014,7 +1036,7 @@ class Overlay : Form {
                 if(now - prev.time < 300 && prev.floorId == fl && Distance(prev.pos, pos) < 6 && prev.kind == kind) return;
             }
             actionSpots.Add((now, pos, fl, kind, isPress));
-            while(actionSpots.Count > 0 && now - actionSpots[0].time > 25000) actionSpots.RemoveAt(0);
+            while(actionSpots.Count > 0 && now - actionSpots[0].time > 30000) actionSpots.RemoveAt(0);
             if(actionSpots.Count > 64) actionSpots.RemoveRange(0, actionSpots.Count - 64);
         }
     }
@@ -1064,7 +1086,7 @@ class Overlay : Form {
                 TryAdd(sample.Value.pos, 5, 220, extra);
         }
 
-        // 2. Recent F-press spots first, then recent prompt spots (up to 22s ago!):
+        // 2. Recent F-press spots first, then recent prompt spots (up to 28s ago!):
         //    rescues delayed server rewards even after a long freeze where the player walked far away.
         lock(trackStateLock) {
             int addedActions = 0;
@@ -1073,18 +1095,30 @@ class Overlay : Form {
                     var spot = actionSpots[i];
                     if(spot.isPress != wantPress) continue;
                     long age = started - spot.time;
-                    if(age < -250 || age > 22000 || spot.floorId != floorId) continue;
+                    if(age < -250 || age > 28000 || spot.floorId != floorId) continue;
                     if(TryAdd(spot.pos, 8, 600, extra)) addedActions++;
                 }
             }
         }
 
-        // 3. Longer passive movement trail (4s..20s ago) for delayed non-F rewards (balloons, events, parcels).
+        // 3. Longer passive movement trail (4s..20s ago) for delayed non-F rewards (balloons, events, parcels),
+        //    plus 90s dialog/quest start spots for chase commissions like Feline Breakout (Кошачий побег).
         var lagExtra = new List<string>();
         foreach(var lag in new[] { 4000L, 6500L, 9500L, 13000L, 16500L, 20000L }) {
             var sample = TrailNear(started - lag, 1100);
             if(sample.HasValue && sample.Value.floorId == floorId)
                 TryAdd(sample.Value.pos, 10, 600, lagExtra);
+        }
+        if(key == "banner-reward" || key == "task-reward" || key == "commission" || key == "boss" || key == "crisis") {
+            lock(trackStateLock) {
+                int addedQuest = 0;
+                for(int i = questSpots.Count - 1; i >= 0 && addedQuest < 5; i--) {
+                    var q = questSpots[i];
+                    long age = started - q.time;
+                    if(age < 0 || age > 90000 || q.floorId != floorId) continue;
+                    if(TryAdd(q.pos, 16, 1100, lagExtra)) addedQuest++;
+                }
+            }
         }
 
         var tail = lagExtra.Count > 0 ? "|lag:" + string.Join(":", lagExtra) : "";

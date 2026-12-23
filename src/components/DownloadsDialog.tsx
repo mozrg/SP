@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useI18n, type Lang } from '../lib/i18n';
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
@@ -38,6 +38,53 @@ const ghExe = (tag: string) =>
 const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`;
 
 const LOCALIZED_RELEASES: Record<string, Record<Lang, { name: string; notes: string[] }>> = {
+  'v1.0.2': {
+    ru: {
+      name: 'Атлас 1.0.2 · Чистые документы, подземелья районов и умные награды',
+      notes: [
+        'Удалены теги разметки (<i>…</i>) из названий документов и добавлены русские названия для всех 47 документов.',
+        'Надпись выбранного района больше не перекрывает метки на карте — название и прогресс отображаются только в верхней плашке и карточке.',
+        'В карточке района, списке районов и на значках канализаций теперь видны оставшиеся подземные метки и сундуки (с быстрым переходом в план канализации).',
+        'Улучшена работа при задержках игры: окно награды сундука расширено до 25 сек, короткий Alt-Tab не сбрасывает открытый сундук, парные сундуки разного ранга различаются автоматически, а «Кошачий побег» не перехватывается соседним обычным сундуком.',
+      ],
+    },
+    en: {
+      name: 'Atlas 1.0.2 · Clean Documents, District Sewers & Lag-Proof Rewards',
+      notes: [
+        'Stripped raw <i>…</i> game markup tags from document names and localized all 47 documents.',
+        'Hidden the center district pill while a district is selected so it never obscures markers underneath.',
+        'Added live uncollected counters on sewer entrance pins and direct sewer progress links inside District cards and the sidebar.',
+        'Improved lag tolerance: 25s chest reward window, Alt-Tab safe tracking, Basic vs Fine chest disambiguation on twin-chest balconies, and 90s quest-start memory for chase commissions.',
+      ],
+    },
+    zh: {
+      name: '阿特拉斯 1.0.2 · 清理文献标签、街区下水道统计与延迟容错',
+      notes: [
+        '清除文献标题中的原始游戏标记（<i>…</i>）并补全全部 47 篇文献翻译。',
+        '选中街区时隐藏地图中央街区名牌，不再遮挡下方标点。',
+        '下水道入口与街区卡片新增未收集数量提示，支持一键打开对应下水道平面图。',
+        '增强游戏延迟容错：宝箱等待窗口延长至 25 秒、短时间切屏不重置状态，自动区分相邻普通/精致宝箱与追逐委托。',
+      ],
+    },
+    ja: {
+      name: 'アトラス 1.0.2 · 文献タグ修正・地区下水道表示・遅延耐性強化',
+      notes: [
+        '文献名の生タグ（<i>…</i>）を除去し、全47件の文献タイトルを整理。',
+        '地区選択中に中央ラベルを非表示にし、下のマーカーが隠れないように改善。',
+        '下水道入口と地区カードに未発見数カウンターとワンクリック移動を追加。',
+        'ゲーム報酬遅延への耐性を強化（宝箱待機25秒、短いAlt-Tab維持、隣接宝箱のランク判別、追跡依頼の開始地点記憶）。',
+      ],
+    },
+    ko: {
+      name: '아틀라스 1.0.2 · 문서 태그 제거·구역 하수도 표시·지연 보상 개선',
+      notes: [
+        '문서 제목의 원본 <i>…</i> 태그를 제거하고 47개 문서를 모두 깔끔하게 정리했습니다.',
+        '구역 선택 시 중앙 구역 이름표를 숨겨 아래 마커를 가리지 않도록 개선했습니다.',
+        '하수도 입구와 구역 카드에 남은 지하 마커·상자 수 표시 및 바로 열기 버튼을 추가했습니다.',
+        '게임 지연 대응 강화: 상자 보상 대기 25초, 짧은 Alt-Tab 유지, 인접한 일반/정교 상자 자동 구분 및 추격 의뢰 인식 개선.',
+      ],
+    },
+  },
   'v1.0.1': {
     ru: {
       name: 'Атлас 1.0.1 · Новый логотип и переводы',
@@ -131,15 +178,27 @@ const LOCALIZED_RELEASES: Record<string, Record<Lang, { name: string; notes: str
 
 const FALLBACK_RELEASES: ReleaseEntry[] = [
   {
+    tag: 'v1.0.2',
+    version: '1.0.2',
+    name: LOCALIZED_RELEASES['v1.0.2'].ru.name,
+    publishedAt: '2026-12-23T18:10:00Z',
+    sizeBytes: 37850000,
+    downloadUrl: FAST_LATEST_URL,
+    installerUrl: ghExe('v1.0.2'),
+    installerSizeBytes: 38020000,
+    mirrorUrl: ghZip('v1.0.2'),
+    releaseUrl: ghTag('v1.0.2'),
+    notes: LOCALIZED_RELEASES['v1.0.2'].ru.notes,
+  },
+  {
     tag: 'v1.0.1',
     version: '1.0.1',
     name: LOCALIZED_RELEASES['v1.0.1'].ru.name,
     publishedAt: '2026-12-23T16:30:00Z',
-    sizeBytes: 37800000,
-    downloadUrl: FAST_LATEST_URL,
+    sizeBytes: 37848511,
+    downloadUrl: ghZip('v1.0.1'),
     installerUrl: ghExe('v1.0.1'),
-    installerSizeBytes: 37900000,
-    mirrorUrl: ghZip('v1.0.1'),
+    installerSizeBytes: 38016000,
     releaseUrl: ghTag('v1.0.1'),
     notes: LOCALIZED_RELEASES['v1.0.1'].ru.notes,
   },

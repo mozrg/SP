@@ -25,6 +25,7 @@ import {
   getDistrictRoman,
   type DistrictId,
 } from '../data/districts';
+import { getDistrictSewers } from '../data/locations';
 import { formatCount, type Place } from '../lib/atlas';
 import { useI18n } from '../lib/i18n';
 import {
@@ -70,6 +71,7 @@ export interface SidebarContentProps {
   categoryCounts: Record<CategoryKey, number>;
   foundByCategory: Record<CategoryKey, number>;
   found: ReadonlySet<number>;
+  indoorFound: ReadonlySet<string>;
   favorites: ReadonlySet<number>;
   favoritePlaces: Place[];
   selectedId: number | null;
@@ -109,6 +111,7 @@ export function SidebarContent({
   categoryCounts,
   foundByCategory,
   found,
+  indoorFound,
   favorites,
   favoritePlaces,
   selectedId,
@@ -651,6 +654,7 @@ export function SidebarContent({
         ) : tab === 'districts' ? (
           <DistrictList
             districtStats={districtStats}
+            indoorFound={indoorFound}
             selectedDistrictId={selectedDistrictId}
             onlyDistrict={onlyDistrict}
             onSelectDistrict={onSelectDistrict}
@@ -714,6 +718,7 @@ export function SidebarContent({
 
 interface DistrictListProps {
   districtStats: Record<DistrictId, { total: number; found: number }>;
+  indoorFound: ReadonlySet<string>;
   selectedDistrictId: DistrictId | null;
   onlyDistrict: boolean;
   onSelectDistrict: (id: DistrictId) => void;
@@ -723,6 +728,7 @@ interface DistrictListProps {
 
 function DistrictList({
   districtStats,
+  indoorFound,
   selectedDistrictId,
   onlyDistrict,
   onSelectDistrict,
@@ -786,6 +792,10 @@ function DistrictList({
                 const active = selectedDistrictId === district.id;
                 const percent = stats.total > 0 ? Math.round((stats.found / stats.total) * 100) : 0;
                 const dName = getDistrictText(district.id, lang).name;
+                const sewerRem = getDistrictSewers(district.id).reduce(
+                  (sum, s) => sum + s.points.filter((pt) => !indoorFound.has(pt.id)).length,
+                  0,
+                );
                 return (
                   <li key={district.id}>
                     <button
@@ -806,6 +816,11 @@ function DistrictList({
                           </span>
                           {stats.found > 0 && (
                             <span className="district-tile__pct">{percent}%</span>
+                          )}
+                          {sewerRem > 0 && (
+                            <span className="district-tile__sewer">
+                              {t('sewerRemainingShort', { n: sewerRem })}
+                            </span>
                           )}
                         </span>
                       </span>

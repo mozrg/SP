@@ -1555,6 +1555,93 @@
   background: linear-gradient(90deg, var(--dc, #cea66a), #f3d9a6);
 }
 
+.sp-district__sewers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sp-district__sewer-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid rgba(111, 211, 204, 0.34);
+  border-radius: 7px;
+  background: rgba(14, 34, 44, 0.72);
+  color: #d8f6f2;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sp-district__sewer-btn:hover,
+.sp-district__sewer-btn:focus-visible {
+  border-color: rgba(137, 232, 224, 0.78);
+  background: rgba(18, 46, 58, 0.9);
+  outline: none;
+}
+
+.sp-district__sewer-btn.is-done {
+  border-color: rgba(94, 230, 179, 0.28);
+  background: rgba(12, 34, 30, 0.56);
+}
+
+.sp-district__sewer-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sp-district__sewer-info img {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  object-fit: contain;
+}
+
+.sp-district__sewer-text {
+  min-width: 0;
+}
+
+.sp-district__sewer-name {
+  display: block;
+  color: #ecfaf8;
+  font: 600 12px/1.2 var(--font-ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-district__sewer-meta {
+  display: block;
+  margin-top: 2px;
+  color: #8cc9c4;
+  font: 500 11px/1.2 var(--font-ui);
+}
+
+.sp-district__sewer-cta {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid rgba(137, 232, 224, 0.42);
+  border-radius: 5px;
+  color: #bff6ef;
+  font: 600 11px/1.2 var(--font-ui);
+}
+
+.district-tile__sewer {
+  margin-left: 5px;
+  padding: 1px 5px;
+  border: 1px solid rgba(111, 211, 204, 0.36);
+  border-radius: 4px;
+  background: rgba(14, 34, 44, 0.78);
+  color: #93ebe3;
+  font: 600 10px/1.2 var(--font-mono);
+}
+
 @media (max-width: 899px) {
   .detail-card.sp-card {
     top: auto;
