@@ -25,9 +25,9 @@ import {
   getDistrictRoman,
   type DistrictId,
 } from '../data/districts';
-import { formatCount, pluralRu, type Place } from '../lib/atlas';
+import { formatCount, type Place } from '../lib/atlas';
 import { useI18n } from '../lib/i18n';
-import { getPlaceTitle } from '../lib/i18n-data';
+import { getCategoryText, getDistrictText, getPlaceTitle } from '../lib/i18n-data';
 import {
   assetUrl,
   getCardWidth,
@@ -895,8 +895,8 @@ export function MapView({
         bubblingMouseEvents: false,
       });
       const floorHint = loc.kind === 'sewer'
-        ? `${loc.floors.length} ${pluralRu(loc.floors.length, ['уровень', 'уровня', 'уровней'])} · ${loc.points.length} меток`
-        : `${loc.floors.length} ${pluralRu(loc.floors.length, ['этаж', 'этажа', 'этажей'])}`;
+        ? `${loc.floors.length} ${t('levelShort')} · ${loc.points.length} ${t('markersWord')}`
+        : `${loc.floors.length} ${t('floorShort')}`;
       marker.bindTooltip(`${escapeHtml(loc.name)} · ${floorHint}`, {
         direction: 'top',
         offset: L.point(0, -12),
@@ -1227,7 +1227,7 @@ export function MapView({
         const el = m.getElement();
         if (el && cat) el.style.setProperty('--cat-color', cat.color);
       });
-      const tip = otherFloor ? `${escapeHtml(pt.title)} · другой уровень` : escapeHtml(pt.title);
+      const tip = otherFloor ? `${escapeHtml(pt.title)} · ${t('otherLevel')}` : escapeHtml(pt.title);
       m.bindTooltip(tip, {
         direction: 'top',
         offset: L.point(0, -(size / 2)),
@@ -1237,7 +1237,7 @@ export function MapView({
       m.on('click', () => setSelectedIndoor(pt));
       m.addTo(floorGroup);
     }
-  }, [activeFloor, indoorFound, selectedIndoor, activeCategories, found, hideFound, restrictDistrictId]);
+  }, [activeFloor, indoorFound, selectedIndoor, activeCategories, found, hideFound, restrictDistrictId, t]);
 
   // ── 4. Подсветка выбранной метки ──────────────────────────────────────────
   useEffect(() => {
@@ -1346,8 +1346,33 @@ export function MapView({
     fitView(true);
   }, [resetRequest, fitView, follow]);
 
-  const scale = useMemo(() => getScaleBar(view.zoom), [view.zoom]);
-  const zoomFactor = (2 ** view.zoom).toFixed(2).replace('.', ',');
+  // ── 6b. Синхронизация подписей районов при смене языка ────────────────────
+  useEffect(() => {
+    for (const [id, label] of districtLabelsRef.current) {
+      const district = DISTRICT_BY_ID[id];
+      const dText = getDistrictText(id, lang);
+      label.setIcon(
+        L.divIcon({
+          className: `district-label-icon district-label-icon--${district.id}`,
+          html: `<span class="district-tag" style="--dc:${district.color}"><span class="district-tag__num">${getDistrictRoman(district.id)}</span><span class="district-tag__text">${escapeHtml(dText.shortName)}</span></span>`,
+          iconSize: L.point(10, 10),
+          iconAnchor: L.point(5, 5),
+        }),
+      );
+      const el = label.getElement();
+      if (el) {
+        el.setAttribute('aria-label', dText.name);
+        el.setAttribute('title', dText.name);
+      }
+      label.options.title = dText.name;
+      label.options.alt = dText.name;
+    }
+    applyDistrictStyles();
+  }, [lang, applyDistrictStyles]);
+
+  const scale = useMemo(() => getScaleBar(view.zoom, 112, lang), [view.zoom, lang]);
+  const zoomFactor =
+    lang === 'ru' ? (2 ** view.zoom).toFixed(2).replace('.', ',') : (2 ** view.zoom).toFixed(2);
   const cartoucheHidden = detailOpen || view.zoom > view.fitZoom + 0.3;
   const browsingDistricts = showDistricts && selectedDistrictId === null && !detailOpen;
 
@@ -1423,7 +1448,7 @@ export function MapView({
         <p className="map-cartouche__sub">{t('cartoucheSub')}</p>
         <p className="map-cartouche__title">{t('cartoucheTitle')}</p>
         <p className="map-cartouche__meta">
-          <span>2,4 × 1,6 km</span>
+          <span>{t('mapSizeLabel')}</span>
           <span className="map-cartouche__rule" />
           <span>{formatCount(places.length)} {t('markersWord')}</span>
           <span className="map-cartouche__rule" />
@@ -1432,7 +1457,7 @@ export function MapView({
       </div>
 
       <div className="map-plate" aria-hidden="true">
-        <CompassRose />
+        <CompassRose north={lang === 'ru' ? 'С' : 'N'} />
         <div className="map-plate__info">
           <p className="map-plate__label">1:{zoomFactor}</p>
           <div className="scale-bar" style={{ width: `${scale.widthPx}px` }} />
@@ -1504,20 +1529,22 @@ export function MapView({
       </div>
 
       {locationsOpen && (
-        <div className="locations-picker" role="dialog" aria-label="Карты зданий и канализаций">
+        <div className="locations-picker" role="dialog" aria-label={t('locationsTitle')}>
           <div className="locations-picker__head">
-            <span>Локации и этажи</span>
+            <span>{t('locationsTitle')}</span>
             <button
               type="button"
               className="floor-switcher__close"
               onClick={() => setLocationsOpen(false)}
-              aria-label="Закрыть список локаций"
+              aria-label={t('close')}
             >
               <X size={16} aria-hidden="true" />
             </button>
           </div>
           <div className="locations-picker__body">
-            <p className="locations-picker__group">Здания ({LOCATIONS.filter((l) => l.kind === 'building').length})</p>
+            <p className="locations-picker__group">
+              {t('buildingsLabel')} ({LOCATIONS.filter((l) => l.kind === 'building').length})
+            </p>
             {LOCATIONS.filter((l) => l.kind === 'building').map((loc) => (
               <button
                 key={loc.id}
@@ -1527,11 +1554,13 @@ export function MapView({
               >
                 <span>{loc.name}</span>
                 <span className="locations-picker__meta">
-                  {loc.floors.length} {pluralRu(loc.floors.length, ['эт.', 'эт.', 'эт.'])}
+                  {loc.floors.length} {t('floorShort')}
                 </span>
               </button>
             ))}
-            <p className="locations-picker__group">Канализации ({LOCATIONS.filter((l) => l.kind === 'sewer').length})</p>
+            <p className="locations-picker__group">
+              {t('sewersLabel')} ({LOCATIONS.filter((l) => l.kind === 'sewer').length})
+            </p>
             {LOCATIONS.filter((l) => l.kind === 'sewer').map((loc) => (
               <button
                 key={loc.id}
@@ -1541,7 +1570,7 @@ export function MapView({
               >
                 <span>{loc.name}</span>
                 <span className="locations-picker__meta">
-                  {loc.floors.length} ур. · {loc.points.length}
+                  {loc.floors.length} {t('levelShort')} · {loc.points.length}
                 </span>
               </button>
             ))}
@@ -1550,7 +1579,7 @@ export function MapView({
       )}
 
       {activeFloor && (overlay ? (
-        <div className="floor-switcher floor-switcher--compact" role="region" aria-label="Переключатель этажей">
+        <div className="floor-switcher floor-switcher--compact" role="region" aria-label={t('locationsTitle')}>
           <span
             className="floor-switcher__name"
             title={`${activeFloor.location.name} (${activeFloor.location.quarter})`}
@@ -1577,28 +1606,30 @@ export function MapView({
             type="button"
             className="floor-switcher__close"
             onClick={() => closeFloorView(true)}
-            aria-label="Вернуться к обзору города"
-            title="Обзор города"
+            aria-label={t('cityOverview')}
+            title={t('cityOverview')}
           >
             <X size={13} aria-hidden="true" />
           </button>
         </div>
       ) : (
-        <div className="floor-switcher" role="region" aria-label="Переключатель этажей">
+        <div className="floor-switcher" role="region" aria-label={t('locationsTitle')}>
           <div className="floor-switcher__head">
             <div>
               <p className="floor-switcher__title">{activeFloor.location.name}</p>
               <p className="floor-switcher__sub">
                 {activeFloor.location.quarter}
-                {activeFloor.location.points.length > 0 ? ` · ${activeFloor.location.points.length} меток` : ''}
+                {activeFloor.location.points.length > 0
+                  ? ` · ${activeFloor.location.points.length} ${t('markersWord')}`
+                  : ''}
               </p>
             </div>
             <button
               type="button"
               className="floor-switcher__close"
               onClick={() => closeFloorView(true)}
-              aria-label="Вернуться к обзору города"
-              title="Вернуться к городу"
+              aria-label={t('cityOverview')}
+              title={t('cityOverview')}
             >
               <X size={15} aria-hidden="true" />
             </button>
@@ -1619,7 +1650,7 @@ export function MapView({
               className="floor-switcher__btn floor-switcher__btn--overview"
               onClick={() => closeFloorView(true)}
             >
-              <span>Обзор города</span>
+              <span>{t('cityOverview')}</span>
             </button>
           </div>
         </div>
@@ -1636,10 +1667,12 @@ export function MapView({
           <div className="indoor-card__info">
             <p className="indoor-card__title">{selectedIndoor.title}</p>
             <p className="indoor-card__meta">
-              {CATEGORY_BY_KEY[selectedIndoor.cat]?.singular ?? selectedIndoor.cat}
+              {CATEGORY_BY_KEY[selectedIndoor.cat]
+                ? getCategoryText(CATEGORY_BY_KEY[selectedIndoor.cat], lang).singular
+                : selectedIndoor.cat}
               {activeFloor ? ` · ${activeFloor.location.name}` : ''}
               {activeFloor && selectedIndoor.floors && !selectedIndoor.floors.includes(activeFloor.floor.id)
-                ? ' · другой уровень'
+                ? ` · ${t('otherLevel')}`
                 : ''}
             </p>
           </div>
@@ -1648,13 +1681,13 @@ export function MapView({
             className={`indoor-card__toggle${indoorFound.has(selectedIndoor.id) ? ' is-found' : ''}`}
             onClick={() => onToggleIndoorFound(selectedIndoor.id)}
           >
-            {indoorFound.has(selectedIndoor.id) ? 'Найдено ✓' : 'Отметить'}
+            {indoorFound.has(selectedIndoor.id) ? t('indoorMarked') : t('indoorMark')}
           </button>
           <button
             type="button"
             className="indoor-card__close"
             onClick={() => setSelectedIndoor(null)}
-            aria-label="Закрыть карточку"
+            aria-label={t('close')}
           >
             <X size={15} aria-hidden="true" />
           </button>
@@ -1664,7 +1697,7 @@ export function MapView({
   );
 }
 
-function CompassRose() {
+function CompassRose({ north }: { north: string }) {
   return (
     <svg
       className="compass-rose"
@@ -1684,7 +1717,7 @@ function CompassRose() {
         fontFamily="'IBM Plex Mono', monospace"
         letterSpacing="0.5"
       >
-        С
+        {north}
       </text>
       <circle cx="32" cy="39" r="27" stroke="#d9b06c" strokeOpacity="0.4" strokeWidth="0.9" />
       <circle cx="32" cy="39" r="22.5" stroke="#eee9dd" strokeOpacity="0.14" strokeWidth="0.7" />

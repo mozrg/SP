@@ -11,7 +11,7 @@
 **아틀라스 (Atlas)** 는 Silver Palace를 위한 비공식 실버니아 인터랙티브 지도 및 경량 Windows (x64) 게임 오버레이입니다. 40 Hz 실시간 미니맵 레이더, 자동 수집 인식, 실내·하수도 층별 도면, **5개 언어 UI**를 지원합니다.
 
 <p align="center">
-  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Windows 설치 파일 다운로드 (v1.0.0 · EXE)</strong></a>
+  <a href="https://github.com/mozrg/SP/releases/latest/download/Atlas-Setup.exe"><strong>⬇ Windows 설치 파일 다운로드 (v1.0.1 · EXE)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/mozrg/SP/releases/latest/download/Silvernia-Windows-x64.zip">📦 포터블 ZIP</a>
   &nbsp;·&nbsp;
@@ -51,7 +51,7 @@
 
 | 실내 및 하수도 도면 | 다운로드 창 |
 | --- | --- |
-| ![중앙 환상구 하수도 도면](preview-floors.jpg) | ![아틀라스 v1.0.0 다운로드](preview-downloads.jpg) |
+| ![중앙 환상구 하수도 도면](preview-floors.jpg) | ![아틀라스 v1.0.1 다운로드](preview-downloads.jpg) |
 
 | Windows 설치 프로그램 (5개 언어) | 모바일 화면 |
 | :---: | :---: |

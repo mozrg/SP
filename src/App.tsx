@@ -758,7 +758,7 @@ export default function App() {
   // ── Случайная находка ─────────────────────────────────────────────────────
   const handleRandomPlace = useCallback(() => {
     if (activeCategories.size === 0) {
-      showToast('Включите хотя бы одну категорию в реестре — сейчас карта пуста');
+      showToast(t('noActiveCatsToast'));
       return;
     }
     const candidates = CATALOG.filter(
@@ -768,11 +768,7 @@ export default function App() {
         (!restrictDistrictId || place.district === restrictDistrictId),
     );
     if (candidates.length === 0) {
-      showToast(
-        restrictDistrictId
-          ? 'В этом районе не осталось ненайденных меток в выбранных категориях'
-          : 'В выбранных категориях всё найдено. Снимите отметки или включите другие категории',
-      );
+      showToast(t('allFoundToast'));
       return;
     }
     const pool =
@@ -782,7 +778,7 @@ export default function App() {
     const pick = pool[Math.floor(Math.random() * pool.length)];
     setMobilePanel(null);
     openPlace(pick);
-  }, [activeCategories, found, openPlace, restrictDistrictId, selectedId, showToast, CATALOG]);
+  }, [activeCategories, found, openPlace, restrictDistrictId, selectedId, showToast, t, CATALOG]);
 
   // ── Обзор города ──────────────────────────────────────────────────────────
   const handleHome = useCallback(() => {
@@ -1100,7 +1096,7 @@ export default function App() {
       {location.hostname === 'silvernia.invalid' && <DesktopBar />}
       <main className="workspace" aria-busy={!mapReady}>
         <h1 className="sr-only">
-          Атлас Сильвернии — интерактивная карта города из игры Silver Palace
+          {t('pageTitle')}
         </h1>
         <MapView
           places={CATALOG}
@@ -1129,7 +1125,7 @@ export default function App() {
         />
 
         {isDesktop && !sidebarCollapsed && (
-          <aside className="sidebar-dock" aria-label="Реестр меток">
+          <aside className="sidebar-dock" aria-label={t('reopenSidebar')}>
             <SidebarContent {...sidebarProps} variant="desktop" />
           </aside>
         )}
@@ -1291,7 +1287,7 @@ export default function App() {
                 </span>
                 <span className="toast__body">
                   <span className="toast__meta">
-                    <span className="toast__label">{active.label ?? 'Найдено'}</span>
+                    <span className="toast__label">{active.label ?? t('foundLabel')}</span>
                     {active.sub && <span className="toast__sub">{active.sub}</span>}
                   </span>
                   <span className="toast__title">{active.message}</span>
@@ -1312,6 +1308,7 @@ export default function App() {
 }
 
 function LoadingCurtain({ leaving }: { leaving: boolean }) {
+  const { t } = useI18n();
   return (
     <div
       className={`loading-curtain ${leaving ? 'is-leaving' : ''}`}
@@ -1327,9 +1324,9 @@ function LoadingCurtain({ leaving }: { leaving: boolean }) {
       />
       <div className="loading-curtain__inner">
         <SilverPalaceCrest size={76} className="loading-curtain__emblem" />
-        <p className="loading-curtain__title">Атлас</p>
-        <p className="loading-curtain__game">Сильверния</p>
-        <p className="loading-curtain__text">Загружаем карту города…</p>
+        <p className="loading-curtain__title">{t('appName')}</p>
+        <p className="loading-curtain__game">{t('cartoucheTitle')}</p>
+        <p className="loading-curtain__text">{t('loadingMap')}</p>
         <span className="loading-curtain__bar" aria-hidden="true" />
       </div>
     </div>

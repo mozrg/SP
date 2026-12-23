@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -8,9 +8,9 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { useI18n } from '../lib/i18n';
+import { useI18n, type Lang } from '../lib/i18n';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.1';
 
 const RELEASES_API = 'https://api.github.com/repos/mozrg/SP/releases?per_page=30';
 const RELEASES_PAGE = 'https://github.com/mozrg/SP/releases';
@@ -37,24 +37,123 @@ const ghExe = (tag: string) =>
   `https://github.com/mozrg/SP/releases/download/${tag}/Atlas-Setup.exe`;
 const ghTag = (tag: string) => `https://github.com/mozrg/SP/releases/tag/${tag}`;
 
+const LOCALIZED_RELEASES: Record<string, Record<Lang, { name: string; notes: string[] }>> = {
+  'v1.0.1': {
+    ru: {
+      name: 'Атлас 1.0.1 · Новый логотип и переводы',
+      notes: [
+        'Новый прозрачный логотип Атласа в стиле игровых иконок Silver Palace (сайт, favicon, иконка Windows, сплеш-экран и установщик).',
+        'Исправлено смешивание русского и английского языков в окне загрузки, окне обновлений, карточках этажей и элементах карты.',
+        'Локализованные единицы размера (МБ / км) и мгновенное обновление подписей районов при смене языка.',
+      ],
+    },
+    en: {
+      name: 'Atlas 1.0.1 · New Emblem & Full Localization',
+      notes: [
+        'New transparent Silver Palace diamond emblem across the website, favicon, Windows icon, startup splash, and installer.',
+        'Fixed mixed Russian/English text in the Downloads dialog, update modal, floor switcher, and map controls.',
+        'Localized size units, district map labels, and instant language-aware release notes.',
+      ],
+    },
+    zh: {
+      name: '阿特拉斯 1.0.1 · 全新徽标与完整本地化',
+      notes: [
+        '采用银城游戏图标风格的全新透明菱形徽标（覆盖网页、网站图标、Windows 图标、启动画面与安装程序）。',
+        '修复下载窗口、更新弹窗、楼层切换与地图元素中的中英俄混杂文本。',
+        '全面完善 5 种语言的街区标签、容量单位与更新日志显示。',
+      ],
+    },
+    ja: {
+      name: 'アトラス 1.0.1 · 新ロゴ＆完全多言語対応',
+      notes: [
+        'Silver Palace ゲームアイコン風の新しい透過ダイヤロゴを Web・アイコン・スプラッシュ・インストーラーへ反映。',
+        'ダウンロード画面・更新ダイアログ・フロア切替・地図表記の言語混在を修正。',
+        '地区ラベルやサイズ表記を含む全5言語の翻訳を統一。',
+      ],
+    },
+    ko: {
+      name: '아틀라스 1.0.1 · 새 로고 및 번역 개선',
+      notes: [
+        'Silver Palace 게임 아이콘 스타일의 새 투명 다이아몬드 로고를 웹사이트, 아이콘, 스플래시, 설치 프로그램에 적용.',
+        '다운로드 창, 업데이트 알림, 층 전환기 및 지도 텍스트의 언어 혼재 수정.',
+        '5개 언어 전체의 구역 라벨, 용량 단위, 릴리스 노트 표시 개선.',
+      ],
+    },
+  },
+  'v1.0.0': {
+    ru: {
+      name: 'Атлас 1.0.0 · Релиз с установщиком',
+      notes: [
+        'Фирменный установщик для Windows (Atlas-Setup.exe) с выбором языка, ярлыками на Рабочем столе и в меню «Пуск», а также чистым удалением через «Приложения и возможности».',
+        'Полная мультиязычность (Русский, English, 简体中文, 日本語, 한국어) — выбор языка в установщике и мгновенная смена в окне «Настройки» без перезапуска.',
+        'Быстрый запуск и экран загрузки: нативный сплеш-экран с логотипом и прогрессом с первой миллисекунды, отложенный прогрев радара и хеш-кэш SIFT.',
+        'Исправлена горячая клавиша быстрой отметки метки (по умолчанию F8, без Alt): мгновенно отмечает ближайшую ненайденную метку прямо под игроком.',
+      ],
+    },
+    en: {
+      name: 'Atlas 1.0.0 · Installer Release',
+      notes: [
+        'Windows Installer (Atlas-Setup.exe) with language picker, Desktop & Start Menu shortcuts, clean uninstall entry, and automatic progress preservation.',
+        'Full 5-language support (Russian, English, Simplified Chinese, Japanese, Korean) selectable in setup or live inside Settings.',
+        'Faster startup with native splash screen from millisecond 0, deferred background radar warmup, and content-hashed SIFT cache.',
+        'Fixed quick-mark hotkey (default F8, No-Alt enabled): marks the closest uncollected marker right under the player outdoors or underground.',
+      ],
+    },
+    zh: {
+      name: '阿特拉斯 1.0.0 · 正式版与安装程序',
+      notes: [
+        '全新 Windows 安装程序（Atlas-Setup.exe），支持安装时选语言、创建快捷方式、标准卸载项并自动保留进度。',
+        '支持 5 种界面语言（俄/英/中/日/韩），可在设置中即时切换。',
+        '优化启动速度并新增原生启动画面，SIFT 缓存按内容哈希复用。',
+        '修复快速标记快捷键（默认 F8，免 Alt）：一键标记玩家脚下最近的未收集标点。',
+      ],
+    },
+    ja: {
+      name: 'アトラス 1.0.0 · 正式リリース',
+      notes: [
+        'Windows インストーラー（Atlas-Setup.exe）：言語選択、ショートカット作成、アンインストール登録、既存データ保持に対応。',
+        '5言語対応（ロシア語・英語・中国語・日本語・韓国語）を設定から即座に切替可能。',
+        '起動直後のネイティブスプラッシュ画面と起動高速化（遅延ウォームアップ＋ハッシュ化 SIFT キャッシュ）。',
+        'プレイヤー足元の最寄りマーカーを Alt なしで即マークするホットキー（初期値 F8）を修正。',
+      ],
+    },
+    ko: {
+      name: '아틀라스 1.0.0 · 설치 파일 정식 출시',
+      notes: [
+        'Windows 설치 파일(Atlas-Setup.exe): 언어 선택, 바로가기 생성, 깔끔한 제거 등록 및 기존 진행도 자동 유지.',
+        '5개 언어(러시아어·영어·중국어·일본어·한국어) 지원 및 설정에서 즉시 전환.',
+        '네이티브 시작 스플래시 화면, 지연 레이더 워밍업 및 해시 기반 SIFT 캐시로 실행 속도 대폭 개선.',
+        '플레이어 발밑의 가장 가까운 마커를 Alt 없이 즉시 표시하는 단축키(기본 F8) 수정.',
+      ],
+    },
+  },
+};
+
 const FALLBACK_RELEASES: ReleaseEntry[] = [
+  {
+    tag: 'v1.0.1',
+    version: '1.0.1',
+    name: LOCALIZED_RELEASES['v1.0.1'].ru.name,
+    publishedAt: '2026-12-23T16:30:00Z',
+    sizeBytes: 37800000,
+    downloadUrl: FAST_LATEST_URL,
+    installerUrl: ghExe('v1.0.1'),
+    installerSizeBytes: 37900000,
+    mirrorUrl: ghZip('v1.0.1'),
+    releaseUrl: ghTag('v1.0.1'),
+    notes: LOCALIZED_RELEASES['v1.0.1'].ru.notes,
+  },
   {
     tag: 'v1.0.0',
     version: '1.0.0',
-    name: 'Атлас 1.0.0 — Релиз с установщиком',
+    name: LOCALIZED_RELEASES['v1.0.0'].ru.name,
     publishedAt: '2026-12-23T15:30:00Z',
-    sizeBytes: 38200000,
-    downloadUrl: FAST_LATEST_URL,
+    sizeBytes: 37744168,
+    downloadUrl: ghZip('v1.0.0'),
     installerUrl: ghExe('v1.0.0'),
-    installerSizeBytes: 38600000,
-    mirrorUrl: ghZip('v1.0.0'),
+    installerSizeBytes: 37862400,
     releaseUrl: ghTag('v1.0.0'),
-    notes: [
-      'Фирменный установщик для Windows (Atlas-Setup.exe) с выбором языка, ярлыками на Рабочем столе и в меню «Пуск», а также чистым удалением через «Приложения и возможности».',
-      'Полная мультиязычность (Русский, English, 简体中文, 日本語, 한국어) — выбор языка в установщике и мгновенная смена в окне «Настройки» без перезапуска.',
-      'Быстрый запуск и экран загрузки: нативный сплеш-экран с логотипом и прогрессом с первой миллисекунды, отложенный прогрев радара и хеш-кэш SIFT (не перестраивается после обновлений).',
-      'Исправлена горячая клавиша быстрой отметки метки (по умолчанию F8 — не конфликтует с управлением игры, работает без Alt): отмечает ближайшую метку прямо под игроком (на улице и в подземельях).',
-    ],
+    notes: LOCALIZED_RELEASES['v1.0.0'].ru.notes,
   },
   {
     tag: 'v1.5.3',
@@ -246,7 +345,7 @@ const FALLBACK_RELEASES: ReleaseEntry[] = [
   },
 ];
 
-let cachedReleases: ReleaseEntry[] | null = null;
+let cachedApiItems: GithubReleaseApi[] | null = null;
 
 interface GithubReleaseApi {
   tag_name?: string;
@@ -264,10 +363,41 @@ interface GithubReleaseApi {
   }>;
 }
 
-function parseNotes(body: string | undefined, fallback: string[]): string[] {
+function parseNotes(body: string | undefined, lang: Lang, fallback: string[]): string[] {
   if (!body) return fallback;
-  const lines = body
-    .split(/\r?\n/)
+  const rawLines = body.split(/\r?\n/);
+
+  // Если описание релиза на GitHub содержит языковые секции (например #### 🇷🇺 Русский / #### 🇬🇧 English),
+  // берём строго ту секцию, которая соответствует выбранному языку — без смешивания языков.
+  const sections: Record<string, string[]> = {};
+  let currentSec: string | null = null;
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (/^#{2,4}\s+.*(русский|🇷🇺)/i.test(trimmed)) {
+      currentSec = 'ru';
+      sections.ru = sections.ru ?? [];
+      continue;
+    }
+    if (/^#{2,4}\s+.*(english|🇬🇧|🇺🇸)/i.test(trimmed)) {
+      currentSec = 'en';
+      sections.en = sections.en ?? [];
+      continue;
+    }
+    if (/^#{2,4}\s+/.test(trimmed)) {
+      currentSec = null;
+      continue;
+    }
+    if (currentSec && trimmed) {
+      sections[currentSec].push(trimmed);
+    }
+  }
+
+  const targetLines =
+    sections.ru || sections.en
+      ? (lang === 'ru' ? (sections.ru ?? sections.en ?? []) : (sections.en ?? sections.ru ?? []))
+      : rawLines;
+
+  const lines = targetLines
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#') && !line.startsWith('SHA-256'))
     .map((line) =>
@@ -277,7 +407,7 @@ function parseNotes(body: string | undefined, fallback: string[]): string[] {
         .replace(/`([^`]+)`/g, '$1'),
     )
     .filter((line) => line.length > 3);
-  return lines.length > 0 ? lines.slice(0, 8) : fallback;
+  return lines.length > 0 ? lines.slice(0, 6) : fallback;
 }
 
 function compareReleasesDesc(a: ReleaseEntry, b: ReleaseEntry): number {
@@ -295,9 +425,9 @@ function compareReleasesDesc(a: ReleaseEntry, b: ReleaseEntry): number {
   return 0;
 }
 
-function formatSize(bytes: number): string {
-  if (!bytes || bytes <= 0) return '≈ 38 MB';
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function formatSize(bytes: number, lang: Lang): string {
+  const mb = !bytes || bytes <= 0 ? '36.1' : (bytes / (1024 * 1024)).toFixed(1);
+  return lang === 'ru' ? `${mb.replace('.', ',')} МБ` : `${mb} MB`;
 }
 
 function formatDate(iso: string, locale: string): string {
@@ -306,9 +436,12 @@ function formatDate(iso: string, locale: string): string {
   return dt.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function mergeReleases(apiItems: GithubReleaseApi[]): ReleaseEntry[] {
+function mergeReleases(apiItems: GithubReleaseApi[], lang: Lang): ReleaseEntry[] {
   const byTag = new Map<string, ReleaseEntry>();
-  for (const item of FALLBACK_RELEASES) byTag.set(item.tag, item);
+  for (const item of FALLBACK_RELEASES) {
+    const loc = LOCALIZED_RELEASES[item.tag]?.[lang];
+    byTag.set(item.tag, loc ? { ...item, name: loc.name, notes: loc.notes } : item);
+  }
 
   for (const raw of apiItems) {
     if (!raw.tag_name || raw.draft) continue;
@@ -318,11 +451,13 @@ function mergeReleases(apiItems: GithubReleaseApi[]): ReleaseEntry[] {
     const exe = raw.assets?.find((a) => a.name?.toLowerCase().endsWith('.exe'));
     if (!zip?.browser_download_url && !exe?.browser_download_url) continue;
     const existing = byTag.get(tag);
+    const loc = LOCALIZED_RELEASES[tag]?.[lang];
     const isCurrentSiteBuild = version === APP_VERSION;
+    const fallbackNotes = loc?.notes ?? existing?.notes ?? [];
     byTag.set(tag, {
       tag,
       version,
-      name: raw.name?.trim() || existing?.name || `Atlas ${version}`,
+      name: loc?.name || raw.name?.trim() || existing?.name || `Atlas ${version}`,
       publishedAt: raw.published_at || existing?.publishedAt || '',
       sizeBytes: zip?.size || exe?.size || existing?.sizeBytes || 0,
       downloadUrl: isCurrentSiteBuild ? FAST_LATEST_URL : (zip?.browser_download_url ?? exe!.browser_download_url!),
@@ -331,7 +466,9 @@ function mergeReleases(apiItems: GithubReleaseApi[]): ReleaseEntry[] {
       mirrorUrl: isCurrentSiteBuild ? zip?.browser_download_url : undefined,
       releaseUrl: raw.html_url || ghTag(tag),
       downloads: (zip?.download_count ?? 0) + (exe?.download_count ?? 0),
-      notes: parseNotes(raw.body, existing?.notes ?? []),
+      // Для релизов с полным переводом на все 5 языков показываем родной перевод,
+      // а для остальных — чистую секцию нужного языка из GitHub body.
+      notes: loc ? loc.notes : parseNotes(raw.body, lang, fallbackNotes),
     });
   }
 
@@ -344,10 +481,12 @@ interface DownloadsDialogProps {
 }
 
 export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
-  const { locale, t } = useI18n();
+  const { lang, locale, t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [releases, setReleases] = useState<ReleaseEntry[]>(() => cachedReleases ?? FALLBACK_RELEASES);
+  const [apiItems, setApiItems] = useState<GithubReleaseApi[]>(() => cachedApiItems ?? []);
   const [syncing, setSyncing] = useState(false);
+
+  const releases = useMemo(() => mergeReleases(apiItems, lang), [apiItems, lang]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -357,16 +496,15 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
   }, [open]);
 
   useEffect(() => {
-    if (!open || cachedReleases) return;
+    if (!open || cachedApiItems) return;
     let cancelled = false;
     setSyncing(true);
     fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } })
       .then((res) => (res.ok ? (res.json() as Promise<GithubReleaseApi[]>) : Promise.reject()))
       .then((data) => {
         if (cancelled || !Array.isArray(data)) return;
-        const merged = mergeReleases(data);
-        cachedReleases = merged;
-        setReleases(merged);
+        cachedApiItems = data;
+        setApiItems(data);
       })
       .catch(() => {
         // Сохраняем встроенный каталог версий, если GitHub API недоступен или ограничен по лимиту.
@@ -441,7 +579,7 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
                   </span>
                 </div>
                 <span className="release-meta">
-                  {formatDate(latest.publishedAt, locale)} · {formatSize(latest.installerSizeBytes ?? latest.sizeBytes)}
+                  {formatDate(latest.publishedAt, locale)} · {formatSize(latest.installerSizeBytes ?? latest.sizeBytes, lang)}
                 </span>
               </div>
 
@@ -468,7 +606,7 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
                       <span>
                         {t('dlInstallerCta', {
                           tag: latest.tag,
-                          size: formatSize(latest.installerSizeBytes ?? latest.sizeBytes),
+                          size: formatSize(latest.installerSizeBytes ?? latest.sizeBytes, lang),
                         })}
                       </span>
                     </a>
@@ -488,7 +626,7 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
                     download={`Silvernia-${latest.tag}-Windows-x64.zip`}
                   >
                     <Download size={17} aria-hidden="true" />
-                    <span>{t('download')} {latest.tag} (ZIP · {formatSize(latest.sizeBytes)})</span>
+                    <span>{t('download')} {latest.tag} (ZIP · {formatSize(latest.sizeBytes, lang)})</span>
                   </a>
                 )}
               </div>
@@ -513,7 +651,7 @@ export function DownloadsDialog({ open, onClose }: DownloadsDialogProps) {
                         <span className="release-row__name">{rel.name}</span>
                       </div>
                       <span className="release-row__meta">
-                        {formatDate(rel.publishedAt, locale)} · {formatSize(rel.sizeBytes)}
+                        {formatDate(rel.publishedAt, locale)} · {formatSize(rel.sizeBytes, lang)}
                       </span>
                     </div>
                     <a

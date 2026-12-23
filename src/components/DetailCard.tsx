@@ -81,7 +81,6 @@ export function DetailCard({
             <h2 className="sp-card__title" id="detail-title">
               {title}
             </h2>
-            {lang === 'ru' && place.subtitle && <p className="sp-card__sub">{place.subtitle}</p>}
           </div>
         </div>
         <div className="sp-card__tools">

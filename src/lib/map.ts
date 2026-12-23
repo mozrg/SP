@@ -62,13 +62,15 @@ const NICE_METERS = [25, 50, 100, 200, 250, 500, 1000, 2000, 3000];
  * Подбирает круглую дистанцию для линейного масштаба.
  * 1536 px мира = 2400 м, значит 1 px мира = 1,5625 м.
  */
-export function getScaleBar(zoom: number, maxWidthPx = 112): ScaleBar {
+export function getScaleBar(zoom: number, maxWidthPx = 112, lang: string = 'ru'): ScaleBar {
   const metersPerScreenPx = 1.5625 / 2 ** zoom;
   let chosen = NICE_METERS[0];
   for (const meters of NICE_METERS) {
     if (meters / metersPerScreenPx <= maxWidthPx) chosen = meters;
   }
-  const label = chosen >= 1000 ? `${chosen / 1000} км` : `${chosen} м`;
+  const kmUnit = lang === 'ru' ? 'км' : 'km';
+  const mUnit = lang === 'ru' ? 'м' : 'm';
+  const label = chosen >= 1000 ? `${chosen / 1000} ${kmUnit}` : `${chosen} ${mUnit}`;
   return {
     widthPx: Math.round(chosen / metersPerScreenPx),
     label,

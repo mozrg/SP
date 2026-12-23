@@ -63,7 +63,6 @@ export function DistrictCard({
             <h2 className="sp-card__title" id="district-title">
               {distText.name}
             </h2>
-            {lang !== 'en' && <p className="sp-card__sub">{district.originalName}</p>}
           </div>
         </div>
         <div className="sp-card__tools">

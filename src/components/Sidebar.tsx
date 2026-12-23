@@ -42,17 +42,17 @@ export type SidebarTab = 'categories' | 'districts' | 'search' | 'favorites';
 const DESKTOP_TABS: SidebarTab[] = ['categories', 'districts', 'favorites'];
 const SHEET_TABS: SidebarTab[] = ['categories', 'districts', 'search', 'favorites'];
 
-const QUICK_SEARCHES: ReadonlyArray<{ label: string; query: string; icon: CategoryKey }> = [
-  { label: 'Сундук', query: 'сундук', icon: 'chest' },
-  { label: 'Посылка', query: 'посылка', icon: 'lost-package' },
-  { label: 'Головоломка', query: 'головоломка', icon: 'puzzle' },
-  { label: 'Когнито-пин', query: 'когнито-пин', icon: 'teleporter' },
-  { label: 'Зачистка', query: 'зачистка', icon: 'boss' },
-  { label: 'Сильный враг', query: 'сильный противник', icon: 'adversary' },
-  { label: 'Шар', query: 'шар', icon: 'balloon' },
-  { label: 'Магазин', query: 'магазин', icon: 'shop' },
-  { label: 'Слухи', query: 'уличные слухи', icon: 'observation' },
-  { label: 'Королевский банк', query: 'королевский банк', icon: 'landmark' },
+const QUICK_SEARCHES: ReadonlyArray<{ label: string; query: string; enQuery: string; icon: CategoryKey }> = [
+  { label: 'Сундук', query: 'сундук', enQuery: 'chest', icon: 'chest' },
+  { label: 'Посылка', query: 'посылка', enQuery: 'package', icon: 'lost-package' },
+  { label: 'Головоломка', query: 'головоломка', enQuery: 'puzzle', icon: 'puzzle' },
+  { label: 'Когнито-пин', query: 'когнито-пин', enQuery: 'cognito pin', icon: 'teleporter' },
+  { label: 'Зачистка', query: 'зачистка', enQuery: 'clearance', icon: 'boss' },
+  { label: 'Сильный враг', query: 'сильный противник', enQuery: 'adversary', icon: 'adversary' },
+  { label: 'Шар', query: 'шар', enQuery: 'balloon', icon: 'balloon' },
+  { label: 'Магазин', query: 'магазин', enQuery: 'shop', icon: 'shop' },
+  { label: 'Слухи', query: 'уличные слухи', enQuery: 'gossip', icon: 'observation' },
+  { label: 'Королевский банк', query: 'королевский банк', enQuery: 'royal bank', icon: 'landmark' },
 ];
 
 export interface SidebarContentProps {
@@ -438,7 +438,7 @@ export function SidebarContent({
         id="atlas-sidebar-panel"
         className="sidebar__scroll"
         role={showSearchView ? 'region' : 'tabpanel'}
-        aria-label={showSearchView ? 'Поиск по меткам' : undefined}
+        aria-label={showSearchView ? t('search') : undefined}
         aria-labelledby={
           showSearchView
             ? undefined
@@ -468,7 +468,7 @@ export function SidebarContent({
                       key={chip.query}
                       type="button"
                       className="quick-chip"
-                      onClick={() => onSearchChange(chip.query)}
+                      onClick={() => onSearchChange(lang === 'ru' ? chip.query : chip.enQuery)}
                     >
                       <img src={assetUrl(`icons/${chip.icon}.webp`)} alt="" draggable={false} />
                       <span>{chipLabel}</span>
@@ -858,7 +858,6 @@ function PlaceRow({ place, found, favorite, selected, onPick }: PlaceRowProps) {
         <span className="result-row__title">{title}</span>
         <span className="result-row__meta">
           {catName}
-          {lang === 'ru' && place.subtitle ? ` · ${place.subtitle}` : ''}
         </span>
       </span>
       <span className="result-row__marks" aria-hidden="true">

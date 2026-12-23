@@ -10,6 +10,7 @@ sealed class SplashForm : Form {
 
     readonly Timer anim = new Timer { Interval = 25 };
     readonly string versionText;
+    readonly Image logoImage;
     string stageText;
     float progressPhase;
 
@@ -17,6 +18,10 @@ sealed class SplashForm : Form {
         Owner = owner;
         versionText = "v" + version;
         stageText = initialStage;
+        try {
+            using var s = typeof(SplashForm).Assembly.GetManifestResourceStream("atlas-logo.png");
+            if(s != null) logoImage = Image.FromStream(s);
+        } catch { }
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
@@ -56,10 +61,15 @@ sealed class SplashForm : Form {
         using(var border = new Pen(Color.FromArgb(128, 206, 166, 106), 1f))
             g.DrawRectangle(border, 0, 0, w - 1, h - 1);
 
-        // Centered Atlas compass emblem
+        // Centered Atlas emblem (Variant B logo)
         float cx = w * 0.5f;
         float cy = h * 0.5f - 44f;
-        DrawAtlasCrest(g, cx, cy, 56f);
+        if(logoImage != null) {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(logoImage, cx - 32f, cy - 32f, 64f, 64f);
+        } else {
+            DrawAtlasCrest(g, cx, cy, 56f);
+        }
 
         // Title + version
         using var titleFont = new Font("Georgia", 20f, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -141,7 +151,10 @@ sealed class SplashForm : Form {
     }
 
     protected override void Dispose(bool disposing) {
-        if(disposing) anim.Dispose();
+        if(disposing) {
+            anim.Dispose();
+            logoImage?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

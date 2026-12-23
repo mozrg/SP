@@ -222,14 +222,14 @@ export function DesktopBar() {
       case 'checking':
         return {
           cls: 'update-btn update-btn--checking',
-          title: 'Проверка обновлений…',
+          title: t('updateChecking'),
           icon: <RefreshCw size={13} />,
-          label: 'Проверка…',
+          label: t('updateCheckShort'),
         };
       case 'available':
         return {
           cls: 'update-btn update-btn--available',
-          title: `Доступна версия ${update.version} — нажмите для установки`,
+          title: t('updateAvailTitle', { ver: update.version }),
           icon: <Download size={13} />,
           label: update.version,
         };
@@ -238,7 +238,7 @@ export function DesktopBar() {
       case 'extracting':
         return {
           cls: 'update-btn update-btn--busy',
-          title: 'Установка обновления…',
+          title: t('updateInstalling'),
           icon: <RefreshCw size={13} />,
           label: `${update.percent}%`,
         };
@@ -246,21 +246,21 @@ export function DesktopBar() {
       case 'ready':
         return {
           cls: 'update-btn update-btn--ready',
-          title: `Версия ${update.version} готова — перезапустить`,
+          title: t('updateReadyTitle', { ver: update.version }),
           icon: <RotateCw size={13} />,
-          label: 'Перезапуск',
+          label: t('updateRestartShort'),
         };
       case 'error':
         return {
           cls: 'update-btn update-btn--error',
-          title: update.message || 'Ошибка проверки обновлений — повторить',
+          title: update.message || t('updateErrTitleTip'),
           icon: <AlertTriangle size={13} />,
           label: '',
         };
       default:
         return {
           cls: 'update-btn update-btn--uptodate',
-          title: `Актуальная версия ${version || update.version} · проверить снова`,
+          title: t('updateUpToDateTitle', { ver: version || update.version }),
           icon: <CheckCircle2 size={13} />,
           label: '',
         };
@@ -430,31 +430,29 @@ export function DesktopBar() {
     >
       <header>
         {update.phase === 'error'
-          ? 'Ошибка обновления'
+          ? t('updateErrTitle')
           : busy
-            ? `Установка · ${update.version}`
+            ? t('updateInstallTitle', { ver: update.version })
             : update.phase === 'installed'
-              ? `Готово · ${update.version}`
-              : `Обновление · ${update.version}`}
+              ? t('updateDoneTitle', { ver: update.version })
+              : t('updateVerTitle', { ver: update.version })}
         {!busy && (
-          <button aria-label="Закрыть" onClick={() => setUpdateOpen(false)}><X size={18}/></button>
+          <button aria-label={t('close')} onClick={() => setUpdateOpen(false)}><X size={18}/></button>
         )}
       </header>
 
       {update.phase === 'available' && <>
         <p>
-          Доступна новая версия атласа.
+          {t('updateAvailDesc')}
           {version && (
             <><br/><span className="update-dialog__versions">{version} → {update.version}</span></>
           )}
         </p>
-        <p className="update-dialog__hint">
-          Приложение скачает подписанный архив, покажет прогресс установки и перезапустится автоматически.
-        </p>
+        <p className="update-dialog__hint">{t('updateAvailHint')}</p>
         <div className="update-dialog__actions">
-          <button type="button" className="update-action" onClick={() => setUpdateOpen(false)}>Позже</button>
+          <button type="button" className="update-action" onClick={() => setUpdateOpen(false)}>{t('updateLaterBtn')}</button>
           <button type="button" className="update-action update-action--primary" onClick={() => command('update-install')}>
-            Установить и перезапустить
+            {t('updateInstallRestart')}
           </button>
         </div>
       </>}
@@ -468,33 +466,31 @@ export function DesktopBar() {
           <div className="update-progress__fill" style={{ width: `${update.percent}%` }} />
         </div>
         <p className="update-dialog__hint">
-          {update.phase === 'installed'
-            ? 'Сейчас атлас автоматически перезапустится в обновлённую версию.'
-            : 'Пожалуйста, не закрывайте окно до завершения установки.'}
+          {update.phase === 'installed' ? t('updateRestartHint') : t('updateWaitHint')}
         </p>
         {update.phase === 'installed' && (
           <div className="update-dialog__actions">
             <button type="button" className="update-action update-action--primary" onClick={() => command('update-restart')}>
-              Перезапустить сейчас
+              {t('updateRestartNow')}
             </button>
           </div>
         )}
       </>}
 
       {update.phase === 'ready' && <>
-        <p>Версия <b>{update.version}</b> уже загружена и проверена. Перезапустите атлас, чтобы применить её.</p>
+        <p>{t('updateReadyDesc', { ver: update.version })}</p>
         <div className="update-dialog__actions">
-          <button type="button" className="update-action" onClick={() => setUpdateOpen(false)}>Позже</button>
+          <button type="button" className="update-action" onClick={() => setUpdateOpen(false)}>{t('updateLaterBtn')}</button>
           <button type="button" className="update-action update-action--primary" onClick={() => command('update-restart')}>
-            Перезапустить сейчас
+            {t('updateRestartNow')}
           </button>
         </div>
       </>}
 
       {update.phase === 'error' && <>
-        <p>{update.message || 'Не удалось проверить или установить обновление.'}</p>
+        <p>{update.message || t('updateErrFallback')}</p>
         <div className="update-dialog__actions">
-          <button type="button" className="update-action" onClick={() => setUpdateOpen(false)}>Закрыть</button>
+          <button type="button" className="update-action" onClick={() => setUpdateOpen(false)}>{t('close')}</button>
           <button
             type="button"
             className="update-action update-action--primary"
@@ -506,7 +502,7 @@ export function DesktopBar() {
               }
             }}
           >
-            Повторить
+            {t('updateRetry')}
           </button>
         </div>
       </>}

@@ -22,6 +22,7 @@ sealed class SetupForm : Form {
     static readonly Color Ether = Color.FromArgb(127, 220, 209);
 
     SetupStrings lang = SetupStrings.DetectDefault();
+    readonly Image logoImage;
     int page; // 0 = language, 1 = options, 2 = progress/done
     bool installing, finished;
     int progressPct;
@@ -68,6 +69,10 @@ sealed class SetupForm : Form {
         ForeColor = Ivory;
         Font = new Font("Segoe UI", 9.5f);
         try { Icon = Icon.ExtractAssociatedIcon(typeof(SetupForm).Assembly.Location); } catch { }
+        try {
+            using var s = typeof(SetupForm).Assembly.GetManifestResourceStream("atlas-logo.png");
+            if(s != null) logoImage = Image.FromStream(s);
+        } catch { }
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
         // Header bar (draggable)
@@ -75,7 +80,7 @@ sealed class SetupForm : Form {
         headerPanel.BackColor = Color.FromArgb(18, 26, 41);
         headerPanel.Paint += (s, e) => {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            DrawCrest(e.Graphics, 26, 23, 26);
+            DrawLogo(e.Graphics, 26, 23, 28);
             using var pen = new Pen(Color.FromArgb(64, 212, 177, 116));
             e.Graphics.DrawLine(pen, 0, headerPanel.Height - 1, headerPanel.Width, headerPanel.Height - 1);
         };
@@ -105,7 +110,7 @@ sealed class SetupForm : Form {
         page0.BackColor = BgDark;
         page0.Paint += (_, e) => {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            DrawCrest(e.Graphics, page0.Width / 2f, 52, 62);
+            DrawLogo(e.Graphics, page0.Width / 2f, 52, 68);
         };
 
         heroTitle.Bounds = new Rectangle(24, 90, page0.Width - 48, 30);
@@ -118,6 +123,7 @@ sealed class SetupForm : Form {
         heroSub.Font = new Font("Segoe UI", 9f);
         heroSub.ForeColor = Muted;
         heroSub.TextAlign = ContentAlignment.TopCenter;
+        heroSub.UseMnemonic = false;
         page0.Controls.Add(heroSub);
 
         chooseLangLbl.Bounds = new Rectangle(36, 166, page0.Width - 72, 22);
@@ -228,7 +234,7 @@ sealed class SetupForm : Form {
         page2.Visible = false;
         page2.Paint += (_, e) => {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            DrawCrest(e.Graphics, page2.Width / 2f, 64, 64);
+            DrawLogo(e.Graphics, page2.Width / 2f, 64, 70);
         };
 
         stageTitle.Bounds = new Rectangle(32, 114, page2.Width - 64, 30);
@@ -387,6 +393,20 @@ sealed class SetupForm : Form {
         btn.ForeColor = Ivory;
         btn.Font = new Font("Segoe UI", 9.2f);
         btn.Cursor = Cursors.Hand;
+    }
+
+    void DrawLogo(Graphics g, float cx, float cy, float size) {
+        if(logoImage != null) {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(logoImage, cx - size * 0.5f, cy - size * 0.5f, size, size);
+        } else {
+            DrawCrest(g, cx, cy, size);
+        }
+    }
+
+    protected override void Dispose(bool disposing) {
+        if(disposing) logoImage?.Dispose();
+        base.Dispose(disposing);
     }
 
     static void DrawCrest(Graphics g, float cx, float cy, float size) {
